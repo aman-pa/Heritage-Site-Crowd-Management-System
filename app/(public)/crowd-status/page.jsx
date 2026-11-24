@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   BarChart3,
@@ -25,24 +25,39 @@ import { HERITAGE_SITES } from '@/constants/heritageSites';
 
 export default function CrowdStatusPage() {
   const [selectedFilter, setSelectedFilter] = useState('all');
+  const [sites, setSites] = useState(HERITAGE_SITES);
+
+  // Load live administrator-managed monument telemetry from MongoDB
+  useEffect(() => {
+    async function loadLiveSites() {
+      try {
+        const res = await fetch('/api/sites');
+        const data = await res.json();
+        if (res.ok && data.success && Array.isArray(data.data?.sites) && data.data.sites.length > 0) {
+          setSites(data.data.sites);
+        }
+      } catch (err) {}
+    }
+    loadLiveSites();
+  }, []);
 
   // Aggregated Statistics
-  const totalSites = HERITAGE_SITES.length;
-  const totalCurrent = HERITAGE_SITES.reduce(
-    (acc, s) => acc + (s.capacity?.currentSimulatedVisitors || 0),
+  const totalSites = sites.length;
+  const totalCurrent = sites.reduce(
+    (acc, s) => acc + (s.capacity?.currentSimulatedVisitors || s.capacity?.current || 0),
     0
   );
-  const totalMax = HERITAGE_SITES.reduce(
-    (acc, s) => acc + (s.capacity?.maxInstantaneous || 0),
+  const totalMax = sites.reduce(
+    (acc, s) => acc + (s.capacity?.maxInstantaneous || s.capacity?.max || 1),
     0
   );
-  const aggregateOccupancy = Math.round((totalCurrent / totalMax) * 100);
+  const aggregateOccupancy = totalMax > 0 ? Math.round((totalCurrent / totalMax) * 100) : 0;
 
-  const lowSites = HERITAGE_SITES.filter((s) => s.capacity?.status === 'low');
-  const moderateSites = HERITAGE_SITES.filter((s) => s.capacity?.status === 'moderate');
-  const highSites = HERITAGE_SITES.filter((s) => s.capacity?.status === 'high');
+  const lowSites = sites.filter((s) => s.capacity?.status === 'low');
+  const moderateSites = sites.filter((s) => s.capacity?.status === 'moderate');
+  const highSites = sites.filter((s) => s.capacity?.status === 'high');
 
-  const displayedSites = HERITAGE_SITES.filter((site) => {
+  const displayedSites = sites.filter((site) => {
     if (selectedFilter === 'all') return true;
     return site.capacity?.status === selectedFilter;
   });
@@ -54,7 +69,7 @@ export default function CrowdStatusPage() {
         <SectionHeading
           eyebrow="Real-Time Telemetry"
           title="Monuments Crowd Status & Carrying Capacity"
-          description="Instantaneous visitor density telemetry across all six pilot heritage destinations. Use these indicators to plan visits during peaceful, unhurried time slots."
+          description="Instantaneous visitor density telemetry across active heritage destinations. Use these indicators to plan visits during peaceful, unhurried time slots."
         />
 
         {/* Top KPI Metrics Strip */}

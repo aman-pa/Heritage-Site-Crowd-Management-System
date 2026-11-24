@@ -21,6 +21,7 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 import Modal from '@/components/ui/Modal';
+import SiteImage from '@/components/site/SiteImage';
 
 export default function AdminSitesPage() {
   const [sites, setSites] = useState([]);
@@ -260,12 +261,11 @@ export default function AdminSitesPage() {
                       <div className="flex items-center gap-3">
                         <div className="relative w-14 h-10 rounded-lg overflow-hidden bg-heritage-sandstone-100 border border-heritage-sandstone/30 shrink-0">
                           {site.image ? (
-                            <Image
+                            <SiteImage
                               src={site.image}
                               alt={site.name}
-                              fill
-                              sizes="56px"
-                              className="object-cover"
+                              aspectRatio="aspect-auto"
+                              className="w-full h-full object-cover"
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center bg-heritage-sandstone-200 text-heritage-charcoal-400">

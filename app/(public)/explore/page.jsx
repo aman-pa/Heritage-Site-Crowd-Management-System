@@ -54,21 +54,36 @@ function ExploreContent() {
     if (q) setSearchQuery(q);
   }, [searchParams]);
 
-  const categories = useMemo(() => getAllCategories(), []);
-  const states = useMemo(() => getAllStates(), []);
+  const categories = useMemo(() => {
+    const set = new Set();
+    sites.forEach((s) => {
+      if (s.category) set.add(s.category);
+    });
+    return Array.from(set).sort();
+  }, [sites]);
+
+  const states = useMemo(() => {
+    const set = new Set();
+    sites.forEach((s) => {
+      if (s.state) set.add(s.state);
+    });
+    return Array.from(set).sort();
+  }, [sites]);
 
   // Filter and Sort logic
   const filteredSites = useMemo(() => {
     return sites.filter((site) => {
       // 1. Text Search matching name, location, state, category
       const q = searchQuery.toLowerCase().trim();
+      const loc = (site.location || site.city || '').toLowerCase();
+      const desc = (site.shortDescription || site.tagline || site.description || '').toLowerCase();
       const matchesQuery =
         !q ||
-        site.name.toLowerCase().includes(q) ||
-        site.location.toLowerCase().includes(q) ||
-        site.state.toLowerCase().includes(q) ||
-        site.category.toLowerCase().includes(q) ||
-        site.shortDescription.toLowerCase().includes(q);
+        (site.name || '').toLowerCase().includes(q) ||
+        loc.includes(q) ||
+        (site.state || '').toLowerCase().includes(q) ||
+        (site.category || '').toLowerCase().includes(q) ||
+        desc.includes(q);
 
       // 2. State filter
       const matchesState = selectedState === 'all' || site.state === selectedState;
@@ -88,11 +103,13 @@ function ExploreContent() {
         return (a.capacity?.occupancyPercentage || 0) - (b.capacity?.occupancyPercentage || 0);
       }
       if (sortBy === 'price-asc') {
-        return (a.ticketPricing?.indian || 0) - (b.ticketPricing?.indian || 0);
+        const priceA = a.ticketPricing?.indian ?? a.entryFee?.indianAdult ?? 0;
+        const priceB = b.ticketPricing?.indian ?? b.entryFee?.indianAdult ?? 0;
+        return priceA - priceB;
       }
       return 0;
     });
-  }, [searchQuery, selectedState, selectedCategory, selectedCrowd, sortBy]);
+  }, [sites, searchQuery, selectedState, selectedCategory, selectedCrowd, sortBy]);
 
   function handleResetFilters() {
     setSearchQuery('');
@@ -165,7 +182,7 @@ function ExploreContent() {
                 onChange={(e) => setSelectedState(e.target.value)}
                 className="w-full rounded-lg border border-heritage-sandstone/40 bg-heritage-ivory px-3 py-2 text-xs text-heritage-charcoal focus:border-heritage-green focus:outline-none"
               >
-                <option value="all">All States ({HERITAGE_SITES.length} monuments)</option>
+                <option value="all">All States ({sites.length} monuments)</option>
                 {states.map((st) => (
                   <option key={st} value={st}>
                     {st}
@@ -231,7 +248,7 @@ function ExploreContent() {
         {/* Results Metadata Bar */}
         <div className="flex items-center justify-between text-xs text-heritage-charcoal-500 mb-6 font-sans">
           <span>
-            Showing <strong className="text-heritage-charcoal font-semibold">{filteredSites.length}</strong> of {HERITAGE_SITES.length} monuments
+            Showing <strong className="text-heritage-charcoal font-semibold">{filteredSites.length}</strong> of {sites.length} monuments
           </span>
           {isFiltered && (
             <span className="font-mono text-heritage-sandstone-800 bg-heritage-sandstone-100 px-2 py-0.5 rounded">

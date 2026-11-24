@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import connectToDatabase from '@/lib/mongodb';
 import { requireAdmin } from '@/lib/adminAuth';
 import HeritageSite from '@/models/HeritageSite';
@@ -154,6 +155,14 @@ export async function POST(request) {
     }
 
     const createdSite = await HeritageSite.create(validation.data);
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/explore');
+      revalidatePath('/crowd-status');
+      revalidatePath('/sites');
+      revalidatePath('/api/sites');
+    } catch {}
 
     return NextResponse.json(
       {

@@ -40,10 +40,11 @@ export default function BookingWizardPage({ params }) {
   const { user, isAuthenticated, loading: authLoading } = useAuth();
 
   const slug = params.slug;
-  const site = useMemo(() => getSiteBySlug(slug), [slug]);
-  const [liveSite, setLiveSite] = useState(site);
+  const staticSite = useMemo(() => getSiteBySlug(slug), [slug]);
+  const [liveSite, setLiveSite] = useState(staticSite);
+  const currentSite = liveSite || staticSite;
   const pricingCatalog = useMemo(() => getCatalogEntryForSite(slug), [slug]);
-  const isTajMahal = site?.slug === 'taj-mahal' || site?.slug === 'taj';
+  const isTajMahal = currentSite?.slug === 'taj-mahal' || currentSite?.slug === 'taj';
 
   // Load live site data from MongoDB if updated by admin
   useEffect(() => {
@@ -112,13 +113,13 @@ export default function BookingWizardPage({ params }) {
   useEffect(() => {
     let isMounted = true;
     async function fetchSlots() {
-      if (!site) return;
+      if (!currentSite) return;
       setSlotsLoading(true);
       setSlotsError('');
       setSelectedSlotId(null);
 
       try {
-        const res = await fetch(`/api/availability?site=${site.slug}&date=${selectedDate}`);
+        const res = await fetch(`/api/availability?site=${currentSite.slug}&date=${selectedDate}`);
         const data = await res.json();
         if (!isMounted) return;
 
@@ -144,12 +145,21 @@ export default function BookingWizardPage({ params }) {
     return () => {
       isMounted = false;
     };
-  }, [site, selectedDate]);
+  }, [currentSite?.slug, selectedDate]);
 
   // Calculate live pricing summary
   const pricing = useMemo(() => {
-    if (!site) return { unitPrices: {}, itemized: [], totalTickets: 0, totalAmount: 0 };
-    const unitPrices = getSitePricing(site.slug);
+    if (!currentSite) return { unitPrices: {}, itemized: [], totalTickets: 0, totalAmount: 0 };
+    const unitPrices = currentSite.entryFee
+      ? {
+          indianAdult: currentSite.entryFee.indianAdult ?? 50,
+          saarcBimstec: currentSite.entryFee.saarcBimstec ?? 540,
+          foreignerAdult: currentSite.entryFee.foreignerAdult ?? 1100,
+          child: currentSite.entryFee.child ?? 0,
+          mausoleumSupplement: currentSite.entryFee.mausoleumSupplement ?? 200,
+        }
+      : getSitePricing(currentSite.slug);
+
     const itemized = [];
     let totalTickets = 0;
     let totalAmount = 0;
@@ -178,20 +188,21 @@ export default function BookingWizardPage({ params }) {
       (ticketQuantities.saarcBimstec || 0) +
       (ticketQuantities.foreignerAdult || 0);
 
+    const mausoleumPrice = unitPrices.mausoleumSupplement ?? 200;
     if (isTajMahal && includeMausoleum && payingAdultCount > 0) {
-      mausoleumAmount = payingAdultCount * 200;
+      mausoleumAmount = payingAdultCount * mausoleumPrice;
       totalAmount += mausoleumAmount;
       itemized.push({
         category: 'mausoleumSupplement',
         label: 'Main Mausoleum Dome Supplement',
         quantity: payingAdultCount,
-        unitPrice: 200,
+        unitPrice: mausoleumPrice,
         subtotal: mausoleumAmount,
       });
     }
 
     return { unitPrices, itemized, totalTickets, totalAmount, mausoleumAmount };
-  }, [site, ticketQuantities, isTajMahal, includeMausoleum]);
+  }, [currentSite, ticketQuantities, isTajMahal, includeMausoleum]);
 
   const handleQuantityChange = (category, delta) => {
     setTicketQuantities((prev) => {
@@ -210,7 +221,7 @@ export default function BookingWizardPage({ params }) {
     setBookingError('');
 
     if (!isAuthenticated) {
-      router.push(`/login?redirect=/sites/${site?.slug}/book`);
+      router.push(`/login?redirect=/sites/${currentSite?.slug}/book`);
       return;
     }
 
@@ -239,7 +250,7 @@ export default function BookingWizardPage({ params }) {
     setBookingLoading(true);
     try {
       const payload = {
-        siteSlug: site.slug,
+        siteSlug: currentSite.slug,
         visitDate: selectedDate,
         slotId: selectedSlotId,
         includeMausoleum: isTajMahal && includeMausoleum,
@@ -273,7 +284,7 @@ export default function BookingWizardPage({ params }) {
     }
   };
 
-  if (!site) {
+  if (!currentSite) {
     return (
       <Container size="lg" className="py-20 text-center">
         <h1 className="font-serif text-2xl font-bold text-heritage-charcoal">Destination Not Found</h1>
@@ -291,11 +302,11 @@ export default function BookingWizardPage({ params }) {
         {/* Navigation Breadcrumb */}
         <div className="mb-6">
           <Link
-            href={`/sites/${site.slug}`}
+            href={`/sites/${currentSite.slug}`}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-heritage-charcoal-600 hover:text-heritage-green transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to {site.name} Overview</span>
+            <span>Back to {currentSite.name} Overview</span>
           </Link>
         </div>
 
@@ -316,11 +327,11 @@ export default function BookingWizardPage({ params }) {
                 Advance Booking
               </span>
               <span className="text-xs text-heritage-charcoal-400 font-sans">
-                • {site.location}, {site.state}
+                • {currentSite.location || currentSite.city}, {currentSite.state}
               </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-heritage-charcoal">
-              Book Tickets for {site.name}
+              Book Tickets for {currentSite.name}
             </h1>
             <p className="text-xs text-heritage-charcoal-500 font-sans">
               Dynamic capacity controls model staggered tourist flow. Select your intended visit date and entrance slot below.
@@ -344,7 +355,7 @@ export default function BookingWizardPage({ params }) {
               <span>You are reserving as a guest. Please sign in to link this entry pass to your account.</span>
             </div>
             <Button
-              href={`/login?redirect=/sites/${site.slug}/book`}
+              href={`/login?redirect=/sites/${currentSite.slug}/book`}
               variant="outline"
               size="sm"
               className="shrink-0 bg-white"
@@ -400,7 +411,7 @@ export default function BookingWizardPage({ params }) {
                     className="w-full sm:w-72 rounded-xl border border-heritage-sandstone/40 bg-heritage-ivory/60 px-3.5 py-2.5 text-xs text-heritage-charcoal focus:border-heritage-green focus:bg-white focus:outline-none font-mono"
                   />
                   <p className="text-[11px] text-heritage-charcoal-400 mt-1 font-sans">
-                    Monument visiting hours: {site.visitingHours?.open} – {site.visitingHours?.close} • {site.visitingHours?.note || 'Open daily'}
+                    Monument visiting hours: {currentSite.visitingHours?.open} – {currentSite.visitingHours?.close} • {currentSite.visitingHours?.note || 'Open daily'}
                   </p>
                 </div>
 
@@ -670,11 +681,11 @@ export default function BookingWizardPage({ params }) {
                 </div>
 
                 {/* Monument Image Preview */}
-                {(liveSite?.image || site.image) && (
+                {(currentSite.image) && (
                   <div className="rounded-2xl overflow-hidden border border-heritage-sandstone/30 shadow-xs">
                     <SiteImage
-                      src={liveSite?.image || site.image}
-                      alt={site.name}
+                      src={currentSite.image}
+                      alt={currentSite.name}
                       aspectRatio="aspect-[16/9]"
                     />
                   </div>
@@ -684,7 +695,7 @@ export default function BookingWizardPage({ params }) {
                 <div className="space-y-3 text-xs font-sans">
                   <div className="flex justify-between">
                     <span className="text-heritage-charcoal-500">Destination:</span>
-                    <strong className="text-heritage-charcoal font-semibold">{site.name}</strong>
+                    <strong className="text-heritage-charcoal font-semibold">{currentSite.name}</strong>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-heritage-charcoal-500">Scheduled Date:</span>

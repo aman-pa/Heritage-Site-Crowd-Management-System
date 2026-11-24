@@ -6,7 +6,7 @@ try {
   process.loadEnvFile('.env.local');
 } catch (e) {}
 
-process.env.MONGODB_URI = 'mongodb://127.0.0.1:27018/heritageDB?replicaSet=rs0';
+process.env.MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27018/heritageDB?replicaSet=rs0';
 
 const PORT = 3015;
 

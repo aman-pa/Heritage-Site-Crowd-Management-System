@@ -24,6 +24,7 @@ import {
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
+import SiteImage from '@/components/site/SiteImage';
 
 export default function AdminSiteDetailPage({ params }) {
   const router = useRouter();
@@ -224,12 +225,11 @@ export default function AdminSiteDetailPage({ params }) {
               </span>
               <div className="relative aspect-[16/9] w-full rounded-2xl overflow-hidden bg-heritage-sandstone-100 border border-heritage-sandstone/30">
                 {site.image ? (
-                  <Image
+                  <SiteImage
                     src={site.image}
                     alt={site.primaryImageMetadata?.alt || site.name}
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 66vw"
-                    className="object-cover"
+                    aspectRatio="aspect-auto"
+                    className="w-full h-full object-cover"
                     priority
                   />
                 ) : (
@@ -268,12 +268,11 @@ export default function AdminSiteDetailPage({ params }) {
                         key={idx}
                         className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-heritage-sandstone-100 border border-heritage-sandstone/30"
                       >
-                        <Image
+                        <SiteImage
                           src={url}
                           alt={alt || `${site.name} angle`}
-                          fill
-                          sizes="200px"
-                          className="object-cover group-hover:scale-105 transition-transform duration-300"
+                          aspectRatio="aspect-auto"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                         {caption && (
                           <div className="absolute inset-x-0 bottom-0 bg-black/60 p-1.5 opacity-0 group-hover:opacity-100 transition-opacity">

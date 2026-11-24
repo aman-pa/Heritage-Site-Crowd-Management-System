@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,8 +14,14 @@ import {
   Shield,
   Layers,
   MapPin,
+  Camera,
+  Upload,
+  Trash2,
+  Star,
+  Image as ImageIcon,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import SiteImage from '@/components/site/SiteImage';
 
 export default function NewHeritageSitePage() {
   const router = useRouter();
@@ -53,6 +59,128 @@ export default function NewHeritageSitePage() {
     standardSlotCapacity: 200,
   });
 
+  // Image Upload and Management States
+  const [primaryImage, setPrimaryImage] = useState('/images/monument-fallback.svg');
+  const [primaryImageMetadata, setPrimaryImageMetadata] = useState(null);
+  const [gallery, setGallery] = useState([]);
+  const [isUploadingPrimary, setIsUploadingPrimary] = useState(false);
+  const [isUploadingGallery, setIsUploadingGallery] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [imageActionSuccess, setImageActionSuccess] = useState('');
+
+  const primaryFileInputRef = useRef(null);
+  const galleryFileInputRef = useRef(null);
+
+  const handlePrimaryUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploadingPrimary(true);
+    setUploadError('');
+    setImageActionSuccess('');
+
+    try {
+      const uploadData = new FormData();
+      uploadData.append('file', file);
+      uploadData.append('prefix', 'destinations');
+
+      const res = await fetch('/api/admin/sites/upload-image', {
+        method: 'POST',
+        body: uploadData,
+      });
+
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setPrimaryImage(json.data.url);
+        setPrimaryImageMetadata({
+          storageKey: json.data.storageKey,
+          filename: json.data.filename,
+          size: json.data.size,
+          mimeType: json.data.mimeType,
+          alt: `${formData.name || 'Monument'} primary banner`,
+        });
+        setImageActionSuccess('Primary destination image uploaded successfully.');
+      } else {
+        const errorMsg = json.hint ? `${json.message} — ${json.hint}` : (json.message || 'Failed to upload primary image.');
+        setUploadError(errorMsg);
+      }
+    } catch {
+      setUploadError('Network communication error during image upload.');
+    } finally {
+      setIsUploadingPrimary(false);
+      if (primaryFileInputRef.current) primaryFileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemovePrimaryImage = () => {
+    setPrimaryImage('/images/monument-fallback.svg');
+    setPrimaryImageMetadata(null);
+    setImageActionSuccess('Primary image reset to default fallback.');
+  };
+
+  const handleGalleryUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setIsUploadingGallery(true);
+    setUploadError('');
+    setImageActionSuccess('');
+
+    let uploadedCount = 0;
+    const newItems = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      try {
+        const uploadData = new FormData();
+        uploadData.append('file', file);
+        uploadData.append('prefix', 'destinations');
+
+        const res = await fetch('/api/admin/sites/upload-image', {
+          method: 'POST',
+          body: uploadData,
+        });
+
+        const json = await res.json();
+        if (res.ok && json.success) {
+          uploadedCount++;
+          newItems.push({
+            id: `up-${Date.now()}-${i}`,
+            url: json.data.url,
+            storageKey: json.data.storageKey,
+            filename: json.data.filename,
+            size: json.data.size,
+            mimeType: json.data.mimeType,
+            caption: '',
+            alt: `${formData.name || 'Monument'} architectural detail`,
+            order: gallery.length + newItems.length,
+          });
+        } else {
+          const errorMsg = json.hint ? `${json.message} — ${json.hint}` : (json.message || 'Failed to upload image.');
+          setUploadError(`Failed to upload ${file.name}: ${errorMsg}`);
+        }
+      } catch {
+        setUploadError(`Network error while uploading ${file.name}.`);
+      }
+    }
+
+    if (newItems.length > 0) {
+      setGallery((prev) => [...prev, ...newItems]);
+      setImageActionSuccess(`Added ${uploadedCount} image(s) to gallery.`);
+    }
+
+    setIsUploadingGallery(false);
+    if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
+  };
+
+  const handleDeleteGalleryImage = (index) => {
+    setGallery((prev) => {
+      const filtered = prev.filter((_, idx) => idx !== index);
+      return filtered.map((item, idx) => ({ ...item, order: idx }));
+    });
+    setImageActionSuccess('Image removed from gallery.');
+  };
+
   const generateSlug = (name) => {
     return name
       .toLowerCase()
@@ -78,6 +206,22 @@ export default function NewHeritageSitePage() {
     setFormErrors({});
 
     try {
+      const normalizedGallery = gallery.map((item, idx) => ({
+        url: item.url.trim(),
+        storageKey: item.storageKey || '',
+        caption: (item.caption || '').trim(),
+        alt: (item.alt || item.caption || `${formData.name} perspective`).trim(),
+        order: idx,
+        filename: item.filename || '',
+        size: item.size || 0,
+        mimeType: item.mimeType || '',
+      }));
+
+      const allImages = [
+        primaryImage.trim(),
+        ...normalizedGallery.map((g) => g.url),
+      ].filter(Boolean);
+
       const payload = {
         name: formData.name.trim(),
         slug: formData.slug.trim().toLowerCase(),
@@ -109,10 +253,10 @@ export default function NewHeritageSitePage() {
         websiteUrl: formData.websiteUrl.trim(),
         isFeatured: formData.isFeatured,
         isActive: formData.isActive,
-        images: formData.imageUrls
-          .split('\n')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        image: primaryImage.trim(),
+        primaryImageMetadata: primaryImageMetadata || undefined,
+        gallery: normalizedGallery,
+        images: allImages.length > 0 ? allImages : ['/images/monument-fallback.svg'],
         demonstrationCapacity: {
           maxPerHour: Number(formData.maxPerHour),
           standardSlotCapacity: Number(formData.standardSlotCapacity),
@@ -546,19 +690,207 @@ export default function NewHeritageSitePage() {
                 className="w-full px-3.5 py-2.5 rounded-xl border border-heritage-sandstone/30 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-heritage-green/20 focus:border-heritage-green"
               />
             </div>
+          </div>
+        </div>
 
-            <div>
-              <label className="block font-semibold text-heritage-charcoal mb-1">
-                Image Reference URLs (One per line)
-              </label>
-              <textarea
-                rows={2}
-                value={formData.imageUrls}
-                onChange={(e) => setFormData({ ...formData, imageUrls: e.target.value })}
-                placeholder="/images/destinations/taj-mahal/primary.jpg"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-heritage-sandstone/30 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-heritage-green/20 focus:border-heritage-green"
-              />
+        {/* Section 6: Destination Images & Architectural Gallery */}
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-heritage-gold/40 shadow-heritage-md space-y-8">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-heritage-sandstone/25">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-heritage-gold/15 border border-heritage-gold/30 flex items-center justify-center text-heritage-gold-700">
+                <Camera className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-serif text-lg font-bold text-heritage-charcoal">
+                  Destination Images
+                </h2>
+                <p className="text-xs text-heritage-charcoal-400">
+                  Upload primary landmark hero photograph and architectural gallery assets.
+                </p>
+              </div>
             </div>
+
+            <div className="text-[11px] font-mono text-heritage-charcoal-500 bg-heritage-ivory px-3 py-1.5 rounded-xl border border-heritage-sandstone/20">
+              Supports JPEG, PNG, WebP • Max 10MB
+            </div>
+          </div>
+
+          {/* Feedback messages */}
+          {uploadError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{uploadError}</span>
+            </div>
+          )}
+          {imageActionSuccess && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{imageActionSuccess}</span>
+            </div>
+          )}
+
+          {/* Hidden File Inputs */}
+          <input
+            ref={primaryFileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handlePrimaryUpload}
+          />
+          <input
+            ref={galleryFileInputRef}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={handleGalleryUpload}
+          />
+
+          {/* Primary Destination Image */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-serif text-sm font-bold text-heritage-charcoal flex items-center gap-2">
+                  <Star className="w-4 h-4 text-heritage-gold fill-heritage-gold" />
+                  Primary Destination Image
+                </h3>
+                <p className="text-xs text-heritage-charcoal-400 font-sans mt-0.5">
+                  Featured on public destination cards, explore grid, and hero banner.
+                </p>
+              </div>
+
+              {primaryImage && primaryImage !== '/images/monument-fallback.svg' && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isUploadingPrimary}
+                    onClick={() => primaryFileInputRef.current?.click()}
+                    leftIcon={Upload}
+                    className="text-xs"
+                  >
+                    {isUploadingPrimary ? 'Uploading...' : 'Replace Image'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRemovePrimaryImage}
+                    leftIcon={Trash2}
+                    className="text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
+                  >
+                    Remove
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Primary Image Preview */}
+            {primaryImage && primaryImage !== '/images/monument-fallback.svg' ? (
+              <div className="relative rounded-2xl overflow-hidden border border-heritage-sandstone/30 shadow-heritage-sm bg-heritage-sandstone-100">
+                <SiteImage
+                  src={primaryImage}
+                  alt={formData.name || 'Primary monument banner'}
+                  aspectRatio="aspect-[21/9] sm:aspect-[16/7]"
+                  className="w-full max-h-80"
+                  priority
+                />
+                <div className="absolute top-3 left-3 flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-heritage-charcoal/80 text-heritage-gold backdrop-blur-md border border-heritage-gold/30 shadow-md">
+                    <Star className="w-3.5 h-3.5 fill-heritage-gold text-heritage-gold" />
+                    Primary Photograph
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="border-2 border-dashed border-heritage-sandstone/40 rounded-2xl p-8 text-center bg-heritage-ivory/50 hover:bg-heritage-ivory transition-colors">
+                <div className="w-12 h-12 rounded-full bg-heritage-sandstone-100 text-heritage-sandstone-600 flex items-center justify-center mx-auto mb-3">
+                  <Camera className="w-6 h-6" />
+                </div>
+                <h4 className="font-serif text-sm font-bold text-heritage-charcoal">
+                  No Primary Photograph Uploaded
+                </h4>
+                <p className="text-xs text-heritage-charcoal-400 mt-1 max-w-md mx-auto">
+                  Upload an authentic monument photograph to serve as the signature image on destination cards and headers.
+                </p>
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={isUploadingPrimary}
+                    onClick={() => primaryFileInputRef.current?.click()}
+                    leftIcon={Upload}
+                    className="bg-heritage-green hover:bg-heritage-green-800"
+                  >
+                    {isUploadingPrimary ? 'Uploading...' : 'Upload Primary Image'}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Destination Gallery */}
+          <div className="pt-6 border-t border-heritage-sandstone/25 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif text-sm font-bold text-heritage-charcoal flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-heritage-green" />
+                  Architectural Gallery ({gallery.length})
+                </h3>
+                <p className="text-xs text-heritage-charcoal-400 font-sans mt-0.5">
+                  Interior chambers, architectural details, and surrounding perspectives.
+                </p>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isUploadingGallery}
+                onClick={() => galleryFileInputRef.current?.click()}
+                leftIcon={Upload}
+                className="bg-heritage-ivory hover:bg-white text-heritage-charcoal"
+              >
+                {isUploadingGallery ? 'Uploading Gallery...' : 'Upload Gallery Images'}
+              </Button>
+            </div>
+
+            {gallery.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {gallery.map((item, index) => (
+                  <div
+                    key={item.id || index}
+                    className="relative rounded-2xl overflow-hidden border border-heritage-sandstone/30 bg-white shadow-xs flex flex-col justify-between"
+                  >
+                    <div className="relative aspect-[16/10] w-full bg-heritage-sandstone-100 overflow-hidden">
+                      <SiteImage
+                        src={item.url}
+                        alt={item.caption || `${formData.name} perspective`}
+                        aspectRatio="aspect-auto"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-black/70 text-white backdrop-blur-xs">
+                        #{index + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteGalleryImage(index)}
+                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition-colors"
+                        title="Delete image"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="border border-dashed border-heritage-sandstone/30 rounded-xl p-6 text-center text-xs text-heritage-charcoal-400 bg-heritage-ivory/30">
+                Optional: Upload secondary architectural perspectives to enrich visitor details page.
+              </div>
+            )}
           </div>
         </div>
 

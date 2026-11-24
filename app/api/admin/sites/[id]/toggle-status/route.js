@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/mongodb';
 import { requireAdmin } from '@/lib/adminAuth';
@@ -34,6 +35,17 @@ export async function PATCH(request, { params }) {
 
     site.isActive = !site.isActive;
     await site.save();
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/explore');
+      revalidatePath('/crowd-status');
+      revalidatePath('/sites');
+      revalidatePath('/api/sites');
+      if (site.slug) {
+        revalidatePath(`/sites/${site.slug}`);
+      }
+    } catch {}
 
     return NextResponse.json({
       success: true,

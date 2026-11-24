@@ -26,6 +26,9 @@ export default function SiteImage({
     setUseDirectSrc(false);
   }, [src]);
 
+  const isDataOrBlob = typeof src === 'string' && (src.startsWith('data:') || src.startsWith('blob:'));
+  const renderDirect = isDataOrBlob || useDirectSrc;
+
   return (
     <div
       className={`relative w-full ${aspectRatio} overflow-hidden bg-heritage-sandstone-100 ${className}`}
@@ -50,8 +53,8 @@ export default function SiteImage({
             <div className="absolute inset-0 bg-heritage-sandstone-100 animate-pulse z-10" />
           )}
 
-          {useDirectSrc ? (
-            /* Direct unoptimized img fallback if Next.js Image optimization encounters an error */
+          {renderDirect ? (
+            /* Direct unoptimized img fallback for data URLs or when Next.js Image fails */
             <img
               src={src}
               alt={alt}
@@ -76,7 +79,7 @@ export default function SiteImage({
               }`}
               onLoad={() => setIsLoading(false)}
               onError={() => {
-                // If Next.js Image proxy/optimization encounters an error, try direct source first
+                // If Next.js Image proxy/optimization encounters an error, try direct source
                 setUseDirectSrc(true);
               }}
             />

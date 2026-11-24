@@ -56,17 +56,17 @@ export default function HomePage() {
     }
   }
 
-  // Aggregate simulated metrics
-  const totalDestinations = HERITAGE_SITES.length;
-  const totalCurrentSimulated = HERITAGE_SITES.reduce(
-    (acc, s) => acc + (s.capacity?.currentSimulatedVisitors || 0),
+  // Aggregate live metrics
+  const totalDestinations = sites.length;
+  const totalCurrentSimulated = sites.reduce(
+    (acc, s) => acc + (s.capacity?.currentSimulatedVisitors || s.capacity?.current || 0),
     0
   );
-  const totalMaxCapacity = HERITAGE_SITES.reduce(
-    (acc, s) => acc + (s.capacity?.maxInstantaneous || 0),
+  const totalMaxCapacity = sites.reduce(
+    (acc, s) => acc + (s.capacity?.maxInstantaneous || s.capacity?.max || 1),
     0
   );
-  const aggregateOccupancy = Math.round((totalCurrentSimulated / totalMaxCapacity) * 100);
+  const aggregateOccupancy = totalMaxCapacity > 0 ? Math.round((totalCurrentSimulated / totalMaxCapacity) * 100) : 0;
 
   return (
     <div className="flex flex-col">
@@ -130,8 +130,8 @@ export default function HomePage() {
             {/* Fast Stats Bar */}
             <div className="mt-10 pt-7 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-6 text-xs font-sans text-heritage-sandstone-300">
               <div>
-                <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">6</span>
-                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">Pilot Sites</span>
+                <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">{totalDestinations}</span>
+                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">Monuments</span>
               </div>
               <div>
                 <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">3</span>
@@ -256,7 +256,7 @@ export default function HomePage() {
                 <div className="my-6 flex flex-col items-center justify-center text-center">
                   <CrowdGauge percentage={aggregateOccupancy} size="lg" />
                   <p className="text-xs text-heritage-charcoal-500 mt-3 font-sans">
-                    Average across all 6 pilot monuments
+                    Average across active heritage monuments
                   </p>
                 </div>
 

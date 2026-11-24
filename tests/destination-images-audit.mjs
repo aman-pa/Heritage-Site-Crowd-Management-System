@@ -548,7 +548,7 @@ export async function runDestinationImagesAudit() {
       const pubData = await pubRes.json();
       assert.strictEqual(pubData.success, true);
       assert.ok(Array.isArray(pubData.data?.sites), 'pubData.data.sites must be an array');
-      assert.strictEqual(pubData.data.sites.length, 5, 'Must contain exactly 5 verified destinations');
+      assert.strictEqual(pubData.data.sites.length, 6, 'Must contain exactly 6 verified destinations');
 
       const ajantaPublic = pubData.data.sites.find((s) => s.slug === 'ajanta-caves');
       assert.ok(ajantaPublic, 'Ajanta Caves must be in public catalog');
@@ -567,15 +567,15 @@ export async function runDestinationImagesAudit() {
       recordPass('5.2 Destination endpoint /api/sites?slug=ajanta-caves prioritizes database image over static fallback');
     }
 
-    // 5.3 Verify other 4 heritage sites remain functional with verified imagery
+    // 5.3 Verify other 5 heritage sites remain functional with verified imagery
     {
-      const requiredSites = ['taj-mahal', 'red-fort', 'qutub-minar', 'hampi'];
+      const requiredSites = ['taj-mahal', 'red-fort', 'qutub-minar', 'hampi', 'sun-temple-konark'];
       for (const slug of requiredSites) {
         const siteDoc = await sitesCollection.findOne({ slug });
         assert.ok(siteDoc, `Destination ${slug} must exist in database`);
         assert.ok(siteDoc.image || siteDoc.images?.[0], `Destination ${slug} must have a valid photograph`);
       }
-      recordPass('5.3 Taj Mahal, Red Fort, Qutub Minar, and Hampi preserve verified monument photographs');
+      recordPass('5.3 Taj Mahal, Red Fort, Qutub Minar, Hampi, and Sun Temple Konark preserve verified monument photographs');
     }
 
     // -------------------------------------------------------------

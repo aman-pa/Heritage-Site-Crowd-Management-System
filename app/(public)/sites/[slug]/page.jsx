@@ -22,6 +22,7 @@ import { Card } from '@/components/ui/Card';
 import SiteLocation from '@/components/site/SiteLocation';
 import SiteRating from '@/components/site/SiteRating';
 import SiteCategory from '@/components/site/SiteCategory';
+import SiteImage from '@/components/site/SiteImage';
 import CrowdBadge from '@/components/crowd/CrowdBadge';
 import CrowdGauge from '@/components/crowd/CrowdGauge';
 import {
@@ -116,13 +117,21 @@ export default async function SiteDetailPage({ params }) {
       {/* Monument Hero Banner */}
       <section className="relative bg-heritage-charcoal text-white pt-12 pb-16 sm:py-24 overflow-hidden border-b border-heritage-gold/25">
         <div className="absolute inset-0 z-0">
-          <Image
-            src={image}
-            alt={name}
-            fill
-            priority
-            className="object-cover object-center opacity-35"
-          />
+          {typeof image === 'string' && (image.startsWith('data:') || image.startsWith('blob:')) ? (
+            <img
+              src={image}
+              alt={name}
+              className="w-full h-full object-cover object-center opacity-35"
+            />
+          ) : (
+            <Image
+              src={image}
+              alt={name}
+              fill
+              priority
+              className="object-cover object-center opacity-35"
+            />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-heritage-charcoal via-heritage-charcoal/75 to-heritage-charcoal/40" />
         </div>
 
@@ -235,12 +244,11 @@ export default async function SiteDetailPage({ params }) {
                     return (
                       <div key={idx} className="group relative rounded-xl overflow-hidden bg-heritage-sandstone-100 border border-heritage-sandstone/30">
                         <div className="relative aspect-[16/10] w-full">
-                          <Image
+                          <SiteImage
                             src={itemUrl}
                             alt={itemCaption || `${name} perspective`}
-                            fill
-                            sizes="(max-width: 640px) 100vw, 50vw"
-                            className="object-cover group-hover:scale-105 transition-transform duration-300"
+                            aspectRatio="aspect-auto"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         </div>
                         {itemCaption && (

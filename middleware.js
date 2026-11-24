@@ -11,7 +11,13 @@ import { verifyJwt, AUTH_COOKIE_NAME } from './lib/auth';
  */
 export async function middleware(request) {
   const { pathname, search } = request.nextUrl;
-  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  let token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  if (!token) {
+    const authHeader = request.headers.get('authorization');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.substring(7);
+    }
+  }
 
   const payload = token ? await verifyJwt(token) : null;
   const isAuthenticated = Boolean(payload && payload.id);

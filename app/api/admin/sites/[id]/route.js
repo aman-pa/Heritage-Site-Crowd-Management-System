@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/mongodb';
 import { requireAdmin } from '@/lib/adminAuth';
@@ -174,6 +175,18 @@ export async function PUT(request, { params }) {
     Object.assign(site, validation.data);
     await site.save();
 
+    try {
+      revalidatePath('/');
+      revalidatePath('/explore');
+      revalidatePath('/crowd-status');
+      revalidatePath('/sites');
+      revalidatePath('/api/sites');
+      if (site.slug) {
+        revalidatePath(`/sites/${site.slug}`);
+        revalidatePath(`/sites/${site.slug}/book`);
+      }
+    } catch {}
+
     return NextResponse.json({
       success: true,
       message: `Heritage site "${site.name}" updated successfully.`,
@@ -250,6 +263,14 @@ export async function DELETE(request, { params }) {
     // Clean up empty slots and remove site
     await TimeSlot.deleteMany({ heritageSite: site.slug });
     await HeritageSite.deleteOne({ _id: site._id });
+
+    try {
+      revalidatePath('/');
+      revalidatePath('/explore');
+      revalidatePath('/crowd-status');
+      revalidatePath('/sites');
+      revalidatePath('/api/sites');
+    } catch {}
 
     return NextResponse.json({
       success: true,
