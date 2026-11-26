@@ -21,6 +21,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/mongodb';
 import Booking from '@/models/Booking';
 import User from '@/models/User';
@@ -28,6 +29,22 @@ import { getSessionUser } from '@/lib/auth';
 import { createCashfreeOrder } from '@/lib/cashfree';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Resolves the public base URL dynamically from the incoming request headers.
+ * Ensures accurate return and webhook URLs across local development and cloud hosting (e.g., Vercel).
+ */
+function resolveBaseUrl(request) {
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const host = forwardedHost || request.headers.get('host');
+  if (host) {
+    const proto =
+      request.headers.get('x-forwarded-proto') ||
+      (host.includes('localhost') || host.includes('127.0.0.1') ? 'http' : 'https');
+    return `${proto}://${host}`;
+  }
+  return process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+}
 
 export async function POST(request) {
   try {
@@ -70,20 +87,25 @@ export async function POST(request) {
 
     // 2. Parse request body
     const body = await request.json().catch(() => ({}));
-    const { bookingId } = body;
+    const rawBookingId = body.bookingId || body.id;
 
-    if (!bookingId) {
+    if (!rawBookingId) {
       return NextResponse.json(
         { 
           success: false, 
-          message: 'Booking ID is required to create payment order.' 
+          message: 'Booking ID or reference is required to create payment order.' 
         },
         { status: 400 }
       );
     }
 
-    // 3. Fetch booking from database
-    const booking = await Booking.findById(bookingId);
+    // 3. Fetch booking from database (support ObjectId or bookingReference)
+    const isObjectId = mongoose.Types.ObjectId.isValid(rawBookingId);
+    const query = isObjectId
+      ? { _id: rawBookingId }
+      : { bookingReference: String(rawBookingId).toUpperCase().trim() };
+
+    const booking = await Booking.findOne(query);
 
     if (!booking) {
       return NextResponse.json(
@@ -132,9 +154,13 @@ export async function POST(request) {
       );
     }
 
-    // 7. Check if active Cashfree order already exists for this booking
+    // 7. Check if active Cashfree order already exists and is still fresh
     const isRetry = Boolean(body.retry);
-    if (!isRetry && booking.payment?.cashfreeOrderId && booking.payment?.paymentSessionId) {
+    const sessionCreatedAt = booking.payment?.orderCreatedAt ? new Date(booking.payment.orderCreatedAt).getTime() : 0;
+    const sessionAgeMs = Date.now() - sessionCreatedAt;
+    const isSessionFresh = sessionCreatedAt > 0 && sessionAgeMs < 15 * 60 * 1000; // Cashfree sessions expire in 20-30 min; reuse only within 15 min
+
+    if (!isRetry && isSessionFresh && booking.payment?.cashfreeOrderId && booking.payment?.paymentSessionId) {
       return NextResponse.json(
         {
           success: true,
@@ -153,11 +179,12 @@ export async function POST(request) {
       );
     }
 
-    // 8. Prepare unique order ID and return URL
-    const attemptSuffix = isRetry ? `-${Date.now().toString().slice(-4)}` : '';
+    // 8. Prepare unique order ID and dynamic return URL
+    const attemptSuffix = isRetry || !isSessionFresh ? `-${Date.now().toString().slice(-4)}` : '';
     const uniqueOrderId = `ANVAYA-${booking.bookingReference}${attemptSuffix}`;
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const baseUrl = resolveBaseUrl(request);
     const returnUrl = `${baseUrl}/booking/confirmation/${booking.bookingReference}`;
+    const notifyUrl = `${baseUrl}/api/webhooks/cashfree`;
 
     // 9. Create Cashfree Sandbox order
     try {
@@ -169,6 +196,8 @@ export async function POST(request) {
         customerPhone: booking.visitorDetails?.primaryPhone || '9999999999',
         returnUrl: returnUrl,
         orderMeta: {
+          return_url: returnUrl,
+          notify_url: notifyUrl,
           booking_id: booking._id.toString(),
           booking_reference: booking.bookingReference,
           site_name: booking.siteName,
@@ -187,6 +216,7 @@ export async function POST(request) {
         gatewayProvider: 'cashfree'
       };
 
+      booking.bookingStatus = 'pending';
       booking.paymentStatus = 'pending';
       booking.paymentMethod = 'cashfree';
       await booking.save();

@@ -678,7 +678,7 @@ export default function VisitorDashboard() {
                             {isPending && (
                               <>
                                 <Button
-                                  href={`/booking/payment/${b.id}`}
+                                  href={`/booking/payment/${b.id || b._id}`}
                                   variant="primary"
                                   size="sm"
                                   leftIcon={CreditCard}

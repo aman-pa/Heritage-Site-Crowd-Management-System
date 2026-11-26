@@ -15,12 +15,14 @@ import {
   ShieldCheck,
   Loader,
   RefreshCw,
+  CheckCircle2,
 } from 'lucide-react';
 import Container from '@/components/ui/Container';
 import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
+import { loadCashfreeSdk, isCashfreeAvailable } from '@/lib/cashfree-client';
 
 /**
  * Payment Page — /booking/payment/[id]
@@ -29,10 +31,10 @@ import { useAuth } from '@/hooks/useAuth';
  *
  * Flow:
  * 1. Load booking details and verify pending payment status
- * 2. Create Cashfree payment order (server-side with server-verified amount)
- * 3. Initialize Cashfree Web SDK v3 (SANDBOX mode)
+ * 2. Proactively preload and initialize Cashfree Web SDK v3
+ * 3. Create Cashfree payment order (server-side with server-verified amount)
  * 4. Open Cashfree hosted checkout modal / redirect
- * 5. Verify payment status server-side on confirmation page
+ * 5. Automatically verify payment status and redirect to confirmation upon completion
  *
  * Security:
  * - SANDBOX environment only (no live payments, test mode)
@@ -52,6 +54,31 @@ export default function PaymentPage({ params }) {
   const [paymentError, setPaymentError] = useState('');
   const [cashfreeLoaded, setCashfreeLoaded] = useState(false);
   const [verifyingStatus, setVerifyingStatus] = useState(false);
+
+  // Proactively initialize and preload Cashfree SDK on mount
+  useEffect(() => {
+    let isMounted = true;
+
+    if (isCashfreeAvailable()) {
+      setCashfreeLoaded(true);
+      return;
+    }
+
+    loadCashfreeSdk({ mode: 'sandbox' })
+      .then(() => {
+        if (isMounted) {
+          setCashfreeLoaded(true);
+        }
+      })
+      .catch((err) => {
+        console.warn('Background Cashfree SDK preload notice:', err.message);
+        // Do not block UI on preload error; initiateCashfreePayment will retry dynamically
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Load booking details
   const loadBooking = useCallback(async () => {
@@ -92,63 +119,129 @@ export default function PaymentPage({ params }) {
     }
   }, [bookingId, loadBooking]);
 
+  // Payment status verification check
+  const checkPaymentStatus = useCallback(
+    async (silent = false) => {
+      if (!booking) return false;
+      try {
+        if (!silent) setVerifyingStatus(true);
+        if (!silent) setPaymentError('');
+
+        const ref = booking.bookingReference;
+        const verifyRes = await fetch(
+          `/api/payments/verify?bookingReference=${encodeURIComponent(ref)}`
+        );
+        const verifyData = await verifyRes.json();
+
+        if (verifyRes.ok && verifyData.success) {
+          const isCompleted =
+            ['completed', 'paid'].includes(verifyData.data.paymentStatus) ||
+            verifyData.data.bookingStatus === 'confirmed';
+
+          if (isCompleted) {
+            router.push(`/booking/confirmation/${ref}`);
+            return true;
+          }
+
+          if (!silent) {
+            setPaymentError(
+              'Payment is still pending with the gateway. If you completed payment, please wait a moment and click Check Payment Status again.'
+            );
+          }
+        } else if (!silent) {
+          setPaymentError(verifyData.message || 'Payment not completed.');
+        }
+      } catch (err) {
+        if (!silent) {
+          setPaymentError('Unable to reach verification service. Please try again.');
+        }
+      } finally {
+        if (!silent) setVerifyingStatus(false);
+      }
+      return false;
+    },
+    [booking, router]
+  );
+
   // Initiate Cashfree payment
   async function initiateCashfreePayment(isRetry = false) {
+    if (!booking) return;
+
     try {
       setPaymentLoading(true);
       setPaymentError('');
 
-      // Step 1: Create Cashfree order (server-side)
+      // Step 1: Ensure Cashfree SDK is loaded dynamically with resilience
+      let cashfree;
+      try {
+        cashfree = await loadCashfreeSdk({ mode: 'sandbox' });
+        setCashfreeLoaded(true);
+      } catch (sdkErr) {
+        throw new Error(
+          'Connecting to secure payment gateway took longer than expected. Please check your internet connection or disable ad-blockers and try again.'
+        );
+      }
+
+      if (!cashfree || typeof cashfree.checkout !== 'function') {
+        throw new Error('Cashfree payment gateway is unavailable. Please try again in a moment.');
+      }
+
+      // Step 2: Create or retrieve Cashfree order session (server-side)
+      const targetBookingId = booking.id || booking._id || bookingId;
       const orderRes = await fetch('/api/payments/create-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
-          bookingId: booking.id || booking._id,
-          retry: isRetry 
-        })
+        body: JSON.stringify({
+          bookingId: targetBookingId,
+          retry: isRetry,
+        }),
       });
 
       const orderData = await orderRes.json();
 
       if (!orderRes.ok || !orderData.success) {
-        throw new Error(orderData.message || 'Failed to create payment order');
+        throw new Error(orderData.message || 'Failed to create payment order. Please try again.');
       }
 
       const { paymentSessionId } = orderData.data;
 
-      // Step 2: Verify Cashfree JS SDK is loaded
-      if (typeof window === 'undefined' || !window.Cashfree) {
-        throw new Error('Cashfree SDK is initializing. Please try again in a moment.');
+      if (!paymentSessionId) {
+        throw new Error('Invalid payment session received from gateway. Please retry.');
       }
 
-      // Step 3: Initialize Cashfree SDK in sandbox mode
-      const cashfree = window.Cashfree({
-        mode: 'sandbox' // Enforced SANDBOX test mode
-      });
-
-      // Step 4: Open Cashfree checkout modal
+      // Step 3: Open Cashfree checkout modal
       const checkoutOptions = {
         paymentSessionId: paymentSessionId,
-        redirectTarget: '_modal'
+        redirectTarget: '_modal',
       };
 
-      cashfree.checkout(checkoutOptions).then((result) => {
-        if (result && result.error) {
-          console.warn('Cashfree checkout modal notice:', result.error.message);
-          setPaymentError(result.error.message || 'Payment window closed or cancelled.');
+      cashfree
+        .checkout(checkoutOptions)
+        .then(async (result) => {
+          if (result && result.error) {
+            console.warn('Cashfree checkout modal notice:', result.error.message);
+            setPaymentError(
+              result.error.message ||
+                'Payment window closed. If you completed payment in your UPI or banking app, click "Check Payment Status".'
+            );
+            setPaymentLoading(false);
+            // Quiet verification in background in case payment succeeded via mobile app
+            await checkPaymentStatus(true);
+          } else if (result && result.redirect) {
+            console.log('Payment redirection triggered by gateway');
+          } else {
+            // Modal completed or payment details returned
+            const verified = await checkPaymentStatus(false);
+            if (!verified) {
+              setPaymentLoading(false);
+            }
+          }
+        })
+        .catch((checkoutErr) => {
+          console.error('Checkout error:', checkoutErr);
+          setPaymentError(checkoutErr.message || 'Could not launch payment gateway. Please try again.');
           setPaymentLoading(false);
-        } else if (result && result.redirect) {
-          console.log('Payment redirection triggered');
-        } else {
-          // If modal closed, prompt user to check verification
-          setPaymentLoading(false);
-        }
-      }).catch((checkoutErr) => {
-        console.error('Checkout error:', checkoutErr);
-        setPaymentError(checkoutErr.message || 'Could not launch payment gateway.');
-        setPaymentLoading(false);
-      });
-
+        });
     } catch (err) {
       console.error('Payment initialization error:', err);
       setPaymentError(err.message || 'Failed to initialize payment. Please try again.');
@@ -156,80 +249,65 @@ export default function PaymentPage({ params }) {
     }
   }
 
-  // Manual payment verification check
-  async function checkPaymentStatus() {
-    if (!booking) return;
-    try {
-      setVerifyingStatus(true);
-      setPaymentError('');
-      const verifyRes = await fetch(
-        `/api/payments/verify?bookingReference=${booking.bookingReference}`
-      );
-      const verifyData = await verifyRes.json();
-
-      if (verifyRes.ok && verifyData.success) {
-        if (verifyData.data.paymentStatus === 'completed') {
-          router.push(`/booking/confirmation/${booking.bookingReference}`);
-        } else {
-          setPaymentError('Payment is still pending. If you completed payment, please wait a moment and try again.');
-        }
-      } else {
-        setPaymentError(verifyData.message || 'Payment not completed.');
-      }
-    } catch (err) {
-      setPaymentError('Unable to reach verification service. Please try again.');
-    } finally {
-      setVerifyingStatus(false);
-    }
-  }
+  // ── Global Cashfree Script declarative inclusion ──────────────────────────
+  const cashfreeScriptElement = (
+    <Script
+      src="https://sdk.cashfree.com/js/v3/cashfree.js"
+      strategy="afterInteractive"
+      onReady={() => {
+        setCashfreeLoaded(true);
+      }}
+      onLoad={() => {
+        setCashfreeLoaded(true);
+      }}
+      onError={() => {
+        console.warn('Cashfree script tag load error; dynamic loader will fallback.');
+      }}
+    />
+  );
 
   // ── Loading state ──────────────────────────────────────────────────────────
   if (loading || authLoading) {
     return (
-      <Container size="md" className="py-20 space-y-6">
-        <Skeleton variant="title" className="w-64 h-8 mx-auto" />
-        <Skeleton variant="card" className="h-72" />
-      </Container>
+      <>
+        {cashfreeScriptElement}
+        <Container size="md" className="py-20 space-y-6">
+          <Skeleton variant="title" className="w-64 h-8 mx-auto" />
+          <Skeleton variant="card" className="h-72" />
+        </Container>
+      </>
     );
   }
 
   // ── Booking not found / access error ──────────────────────────────────────
   if (error || !booking) {
     return (
-      <Container size="md" className="py-20 text-center space-y-4">
-        <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
-          <AlertCircle className="w-7 h-7" />
-        </div>
-        <h1 className="font-serif text-2xl font-bold text-heritage-charcoal">
-          Reservation Unavailable
-        </h1>
-        <p className="text-xs text-heritage-charcoal-500 max-w-sm mx-auto">
-          {error || 'The requested booking reservation could not be found or access was restricted.'}
-        </p>
-        <div className="pt-4">
-          <Button href="/dashboard" variant="outline" leftIcon={LayoutDashboard}>
-            Return to Dashboard
-          </Button>
-        </div>
-      </Container>
+      <>
+        {cashfreeScriptElement}
+        <Container size="md" className="py-20 text-center space-y-4">
+          <div className="w-14 h-14 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
+            <AlertCircle className="w-7 h-7" />
+          </div>
+          <h1 className="font-serif text-2xl font-bold text-heritage-charcoal">
+            Reservation Unavailable
+          </h1>
+          <p className="text-xs text-heritage-charcoal-500 max-w-sm mx-auto">
+            {error || 'The requested booking reservation could not be found or access was restricted.'}
+          </p>
+          <div className="pt-4">
+            <Button href="/dashboard" variant="outline" leftIcon={LayoutDashboard}>
+              Return to Dashboard
+            </Button>
+          </div>
+        </Container>
+      </>
     );
   }
 
   // ── Payment checkout page ──────────────────────────────────────────────────
   return (
     <>
-      {/* Load Cashfree Web SDK v3 */}
-      <Script
-        src="https://sdk.cashfree.com/js/v3/cashfree.js"
-        onLoad={() => {
-          console.log('✅ Cashfree Web SDK v3 loaded');
-          setCashfreeLoaded(true);
-        }}
-        onError={() => {
-          console.error('❌ Failed to load Cashfree SDK');
-          setError('Failed to load payment gateway. Please check internet connectivity.');
-        }}
-      />
+      {cashfreeScriptElement}
 
       <div className="py-10 sm:py-16 bg-heritage-ivory min-h-screen">
         <Container size="lg">
@@ -275,13 +353,13 @@ export default function PaymentPage({ params }) {
                   </div>
                 </div>
 
-                {/* Payment error message */}
+                {/* Payment error or notification message */}
                 {paymentError && (
                   <div className="mt-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3">
                     <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                    <div className="text-xs text-rose-900 font-sans">
+                    <div className="text-xs text-rose-900 font-sans flex-1">
                       <p className="font-bold">Payment Notification</p>
-                      <p className="mt-1">{paymentError}</p>
+                      <p className="mt-1 leading-relaxed">{paymentError}</p>
                     </div>
                   </div>
                 )}
@@ -295,7 +373,9 @@ export default function PaymentPage({ params }) {
                     {booking.bookingReference}
                   </p>
                   <div className="flex justify-center mt-2">
-                    <Badge variant="pending" size="sm">Awaiting Payment</Badge>
+                    <Badge variant="pending" size="sm">
+                      Awaiting Payment
+                    </Badge>
                   </div>
                 </div>
 
@@ -307,20 +387,22 @@ export default function PaymentPage({ params }) {
                     size="lg"
                     className="w-full justify-center"
                     leftIcon={paymentLoading ? Loader : CreditCard}
-                    disabled={paymentLoading || !cashfreeLoaded}
+                    disabled={paymentLoading || verifyingStatus}
                   >
-                    {paymentLoading ? 'Opening Cashfree Gateway...' : `Pay ₹${booking.totalAmount} via Cashfree`}
+                    {paymentLoading
+                      ? 'Connecting to Cashfree Gateway...'
+                      : `Pay ₹${booking.totalAmount} via Cashfree`}
                   </Button>
 
                   {/* Verification Check & Retry */}
                   <div className="grid grid-cols-2 gap-3 pt-2">
                     <Button
-                      onClick={checkPaymentStatus}
+                      onClick={() => checkPaymentStatus(false)}
                       variant="outline"
                       size="sm"
                       className="w-full justify-center text-xs"
                       leftIcon={verifyingStatus ? Loader : RefreshCw}
-                      disabled={verifyingStatus}
+                      disabled={verifyingStatus || paymentLoading}
                     >
                       {verifyingStatus ? 'Verifying...' : 'Check Payment Status'}
                     </Button>
@@ -329,12 +411,13 @@ export default function PaymentPage({ params }) {
                       variant="ghost"
                       size="sm"
                       className="w-full justify-center text-xs text-heritage-charcoal-600 hover:text-heritage-green"
+                      disabled={paymentLoading || verifyingStatus}
                     >
                       Retry New Session
                     </Button>
                   </div>
-                  
-                  {!cashfreeLoaded && (
+
+                  {!cashfreeLoaded && !paymentLoading && (
                     <p className="text-[11px] text-heritage-charcoal-400 font-sans text-center">
                       Connecting to secure payment gateway...
                     </p>

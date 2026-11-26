@@ -56,7 +56,10 @@ export default function BookingConfirmationPage({ params }) {
 
             if (verifyRes.ok && verifyData.success) {
               // Payment verified successfully
-              if (['completed', 'paid'].includes(verifyData.data.paymentStatus)) {
+              if (
+                ['completed', 'paid'].includes(verifyData.data.paymentStatus) ||
+                verifyData.data.bookingStatus === 'confirmed'
+              ) {
                 setPaymentVerified(true);
                 // Reload booking to get updated data with QR ticket
                 const updatedRes = await fetch(`/api/bookings/${reference}`);
@@ -206,7 +209,7 @@ export default function BookingConfirmationPage({ params }) {
 
             <div className="space-y-3 pt-2">
               <Button
-                href={`/booking/payment/${booking.id}`}
+                href={`/booking/payment/${booking.id || booking._id || reference}`}
                 variant="primary"
                 size="lg"
                 className="w-full justify-center"
