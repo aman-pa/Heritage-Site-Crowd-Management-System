@@ -62,6 +62,11 @@ export async function runFullModulesAudit() {
     }
     assert.notStrictEqual(translateKey('hi', 'nav.home'), 'Home', 'Hindi translation differs from English');
     assert.notStrictEqual(translateKey('ja', 'nav.home'), 'Home', 'Japanese translation differs from English');
+    assert.strictEqual(
+      translateKey('en', 'dashboard.greeting'),
+      'Welcome',
+      'English dashboard greeting uses Welcome instead of Namaste'
+    );
     recordPass('MOD 1: 10-language translation catalog verified across all keys');
   } catch (err) {
     recordFail('MOD 1: 10-language translation catalog', err);

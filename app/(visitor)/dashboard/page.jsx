@@ -273,7 +273,7 @@ export default function VisitorDashboard() {
               </div>
 
               <h1 className="font-serif text-2xl sm:text-4xl font-bold text-heritage-charcoal">
-                {t('dashboard.greeting', 'Namaste')}, {user?.name || 'Visitor'}
+                {t('dashboard.greeting', 'Welcome')}, {user?.name || 'Visitor'}
               </h1>
               <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans max-w-xl">
                 {t(
