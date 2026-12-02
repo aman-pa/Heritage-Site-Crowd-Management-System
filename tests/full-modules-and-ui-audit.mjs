@@ -7,11 +7,13 @@
  */
 
 import assert from 'assert';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS, translateKey } from '../lib/translations.js';
 import { PHRASE_TRANSLATIONS, translateDynamicText } from '../lib/domTranslations.js';
+import { sendPostPaymentBookingEmails } from '../lib/bookingEmails.js';
 
 try {
   process.loadEnvFile('.env.local');
@@ -332,10 +334,20 @@ export async function runFullModulesAudit() {
             bookingStatus: 'confirmed',
             paymentStatus: 'completed',
             paymentMethod: 'cashfree',
+            'payment.cfPaymentId': 'CF_MOD6_TXN_998877',
+            'payment.paymentMethod': 'upi',
             'payment.paidAt': new Date(),
           },
         }
       );
+
+      // Verify post-payment confirmation + receipt email dispatch and atomic idempotency
+      const emailDispatchFirst = await sendPostPaymentBookingEmails(createdBookingId);
+      assert.ok(emailDispatchFirst.confirmation, 'Confirmation email dispatched on verified confirmed booking');
+      assert.ok(emailDispatchFirst.receipt, 'Payment receipt email dispatched on verified confirmed booking');
+      const emailDispatchSecond = await sendPostPaymentBookingEmails(createdBookingId);
+      assert.strictEqual(emailDispatchSecond.confirmation, null, 'Duplicate call does not re-send confirmation email');
+      assert.strictEqual(emailDispatchSecond.receipt, null, 'Duplicate call does not re-send receipt email');
 
       // Verify /api/bookings returns siteSlug & refund fields
       const listBookingsRes = await fetch(`${BASE_URL}/api/bookings`, { headers: { Cookie: visitor.cookie } });
@@ -403,6 +415,115 @@ export async function runFullModulesAudit() {
     } catch (err) {
       recordFail('MOD 6: Dynamic site, analytics & booking lifecycle', err);
     }
+
+    // -------------------------------------------------------------
+    // 7. Resend Email Integration, Forgot Password & Reset Password Workflow
+    // -------------------------------------------------------------
+    try {
+      const [loginHtmlRes, forgotUiRes, resetUiRes] = await Promise.all([
+        fetch(`${BASE_URL}/login`),
+        fetch(`${BASE_URL}/forgot-password`),
+        fetch(`${BASE_URL}/reset-password`),
+      ]);
+      assert.strictEqual(loginHtmlRes.status, 200);
+      assert.strictEqual(forgotUiRes.status, 200);
+      assert.strictEqual(resetUiRes.status, 200);
+      const loginHtml = await loginHtmlRes.text();
+      assert.ok(loginHtml.includes('/forgot-password'), 'Login page contains link to Forgot Password');
+
+      // Anti-enumeration check: identical 200 response for non-existent vs existing email
+      const unknownForgotRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: `nonexistent-${ts}@anvaya.test` }),
+      });
+      const existingForgotRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail }),
+      });
+      assert.strictEqual(unknownForgotRes.status, 200);
+      assert.strictEqual(existingForgotRes.status, 200);
+      const unknownJson = await unknownForgotRes.json();
+      const existingJson = await existingForgotRes.json();
+      assert.strictEqual(unknownJson.message, existingJson.message, 'Forgot password preserves anti-enumeration');
+
+      // Verify SHA-256 hashed reset token & expiry (15-30 mins) stored cleanly in DB
+      const userWithReset = await usersCollection.findOne({ email: visitorEmail });
+      assert.ok(userWithReset.passwordResetTokenHash && userWithReset.passwordResetTokenHash.length === 64, 'Stores SHA-256 reset token hash');
+      const ttlMs = new Date(userWithReset.passwordResetExpiresAt).getTime() - Date.now();
+      assert.ok(ttlMs > 14 * 60 * 1000 && ttlMs <= 21 * 60 * 1000, 'Reset token expiration within 15-30 min window');
+
+      // Bind a known raw token (stored hashed) to exercise full reset + single-use + password login
+      const rawResetToken = crypto.randomBytes(32).toString('hex');
+      const rawTokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
+      await usersCollection.updateOne(
+        { email: visitorEmail },
+        {
+          $set: {
+            passwordResetTokenHash: rawTokenHash,
+            passwordResetExpiresAt: new Date(Date.now() + 20 * 60 * 1000),
+          },
+        }
+      );
+
+      // Verify GET token validation endpoint
+      const checkValidRes = await fetch(`${BASE_URL}/api/auth/reset-password?token=${rawResetToken}`);
+      assert.strictEqual(checkValidRes.status, 200);
+      const checkValidJson = await checkValidRes.json();
+      assert.strictEqual(checkValidJson.valid, true);
+
+      // Reject mismatched confirmation password
+      const mismatchRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: rawResetToken, newPassword: 'NewPass2026!', confirmPassword: 'OtherPass2026!' }),
+      });
+      assert.strictEqual(mismatchRes.status, 400);
+
+      // Succeed with valid token + strong password
+      const resetOkRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: rawResetToken, newPassword: 'NewPass2026!', confirmPassword: 'NewPass2026!' }),
+      });
+      assert.strictEqual(resetOkRes.status, 200);
+
+      // Single-use check: reusing the exact same token must fail with 400
+      const replayRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: rawResetToken, newPassword: 'AnotherPass2026!', confirmPassword: 'AnotherPass2026!' }),
+      });
+      assert.strictEqual(replayRes.status, 400, 'Reset token is strictly single-use');
+
+      // Old password fails; new password logs in cleanly
+      const oldLoginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, password: 'TestPassword123!' }),
+      });
+      assert.strictEqual(oldLoginRes.status, 401, 'Old password invalid after reset');
+
+      const newLoginRes = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, password: 'NewPass2026!' }),
+      });
+      assert.strictEqual(newLoginRes.status, 200, 'New password succeeds on login');
+
+      // Check EmailLog records were tracked cleanly for reset, confirmation & receipt
+      const emailLogsCol = db.collection('emaillogs');
+      const emailLogs = await emailLogsCol.find({ recipient: visitorEmail }).toArray();
+      const loggedTypes = new Set(emailLogs.map((l) => l.type));
+      assert.ok(loggedTypes.has('password_reset'), 'EmailLog records password_reset delivery status');
+      assert.ok(loggedTypes.has('booking_confirmation'), 'EmailLog records booking_confirmation delivery status');
+      assert.ok(loggedTypes.has('payment_receipt'), 'EmailLog records payment_receipt delivery status');
+
+      recordPass('MOD 7: Forgot/Reset password workflow, single-use token, anti-enumeration, and EmailLog tracking verified');
+    } catch (err) {
+      recordFail('MOD 7: Resend email & Forgot/Reset password flow', err);
+    }
   } finally {
     // Clean up all temporary module test fixtures
     try {
@@ -413,6 +534,9 @@ export async function runFullModulesAudit() {
       if (createdSiteId) {
         await sitesCollection.deleteOne({ _id: new mongoose.Types.ObjectId(createdSiteId) });
       }
+      await db.collection('emaillogs').deleteMany({
+        recipient: { $in: [visitorEmail, adminEmail, staffEmail] },
+      });
       await usersCollection.deleteMany({
         email: { $in: [visitorEmail, adminEmail, staffEmail] },
       });

@@ -54,6 +54,22 @@ const UserSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    passwordResetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+      index: true,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    passwordResetRequestedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -84,6 +100,9 @@ UserSchema.statics.toSafeUser = function (userDoc) {
   if (!userDoc) return null;
   const obj = userDoc.toObject ? userDoc.toObject() : { ...userDoc };
   delete obj.password;
+  delete obj.passwordResetTokenHash;
+  delete obj.passwordResetExpiresAt;
+  delete obj.passwordResetRequestedAt;
   delete obj.__v;
 
   return {

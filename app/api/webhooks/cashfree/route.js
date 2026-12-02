@@ -23,6 +23,7 @@ import {
   isPaymentSuccessful
 } from '@/lib/cashfree';
 import { ensureBookingQRCode } from '@/lib/tickets';
+import { sendPostPaymentBookingEmails } from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -276,6 +277,9 @@ export async function POST(request) {
       } catch (qrErr) {
         console.error('QR ticket generation in webhook warning:', qrErr.message);
       }
+
+      // Trigger transactional Booking Confirmation & Payment Receipt emails idempotently
+      await sendPostPaymentBookingEmails(confirmed._id.toString(), request);
 
       console.log(`✅ Webhook confirmed booking: ${confirmed.bookingReference}`);
 

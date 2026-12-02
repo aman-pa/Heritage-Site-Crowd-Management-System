@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LogIn, Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
@@ -9,13 +9,23 @@ import Input from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { useLanguage } from '@/context/LanguageContext';
 
-function LoginForm() {
-  const router = useRouter();
+function RedirectParamReader({ onChange }) {
   const searchParams = useSearchParams();
-  const explicitRedirect = searchParams.get('redirect');
+  const redirect = searchParams.get('redirect');
+
+  useEffect(() => {
+    onChange(redirect || null);
+  }, [redirect, onChange]);
+
+  return null;
+}
+
+export default function LoginPage() {
+  const router = useRouter();
   const { t } = useLanguage();
 
   const { login } = useAuth();
+  const [explicitRedirect, setExplicitRedirect] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -36,7 +46,11 @@ function LoginForm() {
       const res = await login(email.trim(), password);
       if (res.success) {
         const defaultTarget = res.user?.role === 'admin' ? '/admin' : '/dashboard';
-        router.push(explicitRedirect || defaultTarget);
+        const urlRedirect =
+          typeof window !== 'undefined'
+            ? new URLSearchParams(window.location.search).get('redirect')
+            : null;
+        router.push(explicitRedirect || urlRedirect || defaultTarget);
         router.refresh();
       } else {
         setErrorMessage(res.message || 'Invalid email or password.');
@@ -50,6 +64,9 @@ function LoginForm() {
 
   return (
     <div className="bg-white rounded-2xl border border-heritage-sandstone/30 shadow-heritage-md p-8 sm:p-10">
+      <Suspense fallback={null}>
+        <RedirectParamReader onChange={setExplicitRedirect} />
+      </Suspense>
       {/* Form Header */}
       <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-heritage-green-50 text-heritage-green mb-4 border border-heritage-green-200">
@@ -116,6 +133,15 @@ function LoginForm() {
           </button>
         </div>
 
+        <div className="flex justify-end -mt-2">
+          <Link
+            href="/forgot-password"
+            className="text-xs font-semibold text-heritage-green hover:text-heritage-green-700 hover:underline transition-colors"
+          >
+            Forgot Password?
+          </Link>
+        </div>
+
         <Button
           type="submit"
           variant="primary"
@@ -139,19 +165,5 @@ function LoginForm() {
         </Link>
       </div>
     </div>
-  );
-}
-
-export default function LoginPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="bg-white rounded-2xl border border-heritage-sandstone/30 shadow-heritage-md p-10 text-center">
-          <p className="text-sm text-heritage-charcoal-500">Loading...</p>
-        </div>
-      }
-    >
-      <LoginForm />
-    </Suspense>
   );
 }

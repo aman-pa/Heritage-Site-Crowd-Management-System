@@ -27,6 +27,7 @@ import {
   isPaymentSuccessful 
 } from '@/lib/cashfree';
 import { ensureBookingQRCode } from '@/lib/tickets';
+import { sendPostPaymentBookingEmails } from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -107,6 +108,15 @@ export async function GET(request) {
         } catch (e) {
           console.warn('QR ensure warning on already verified booking:', e.message);
         }
+      }
+
+      if (
+        !booking.notifications?.confirmationEmailStatus ||
+        booking.notifications.confirmationEmailStatus === 'pending' ||
+        !booking.notifications?.receiptEmailStatus ||
+        booking.notifications.receiptEmailStatus === 'pending'
+      ) {
+        await sendPostPaymentBookingEmails(booking._id.toString(), request);
       }
 
       return NextResponse.json(
@@ -266,6 +276,9 @@ export async function GET(request) {
       } catch (qrError) {
         console.error('QR ticket generation error during verification:', qrError.message);
       }
+
+      // Send booking confirmation (with QR) & separate payment receipt email idempotently
+      await sendPostPaymentBookingEmails(confirmedBooking._id.toString(), request);
 
       console.log(`✅ Payment verified & confirmed for ${confirmedBooking.bookingReference}`);
 
