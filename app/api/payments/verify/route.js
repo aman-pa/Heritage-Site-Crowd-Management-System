@@ -94,7 +94,10 @@ export async function GET(request) {
     }
 
     // 5. Prevent duplicate confirmation (Idempotency)
-    if (booking.paymentStatus === 'completed' && booking.bookingStatus === 'confirmed') {
+    if (
+      ['completed', 'paid'].includes(booking.paymentStatus) &&
+      booking.bookingStatus === 'confirmed'
+    ) {
       let qrCodeUrl = booking.qrCodeDataUrl;
       let ticketCode = booking.ticketCode;
 
@@ -110,12 +113,9 @@ export async function GET(request) {
         }
       }
 
-      if (
-        !booking.notifications?.confirmationEmailStatus ||
-        booking.notifications.confirmationEmailStatus === 'pending' ||
-        !booking.notifications?.receiptEmailStatus ||
-        booking.notifications.receiptEmailStatus === 'pending'
-      ) {
+      const confStatus = booking.notifications?.confirmationEmailStatus;
+      const rcptStatus = booking.notifications?.receiptEmailStatus;
+      if (!confStatus || confStatus === 'pending' || !rcptStatus || rcptStatus === 'pending') {
         await sendPostPaymentBookingEmails(booking._id.toString(), request);
       }
 

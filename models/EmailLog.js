@@ -7,6 +7,7 @@ const EmailLogSchema = new mongoose.Schema(
       enum: [
         'welcome',
         'password_reset',
+        'password_reset_otp',
         'password_changed',
         'booking_confirmation',
         'payment_receipt',

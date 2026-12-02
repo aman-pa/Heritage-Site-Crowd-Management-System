@@ -94,6 +94,12 @@ async function main() {
     const fullModulesModule = await import('./full-modules-and-ui-audit.mjs');
     await fullModulesModule.runFullModulesAudit();
 
+    await new Promise((r) => setTimeout(r, 1000));
+
+    // Run Suite 16: Email OTP Recovery & Booking Confirmation Email Audit
+    const otpBookingAuditModule = await import('./otp-and-booking-email-audit.mjs');
+    await otpBookingAuditModule.runOtpAndBookingEmailAudit();
+
     console.log('\n================================================================');
     console.log('ALL ANVAYA CORE, ADMIN, REFUND, CASHFREE, IMAGE & MODULE AUDIT SUITES PASSED SUCCESSFULLY!');
     console.log('================================================================\n');

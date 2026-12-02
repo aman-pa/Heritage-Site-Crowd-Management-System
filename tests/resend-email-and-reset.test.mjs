@@ -17,7 +17,7 @@ import {
   sendTransactionalEmail,
 } from '../lib/email.js';
 import {
-  buildPasswordResetEmail,
+  buildPasswordResetOtpEmail,
   buildBookingConfirmationEmail,
   buildPaymentReceiptEmail,
   buildWelcomeEmail,
@@ -27,6 +27,14 @@ import {
   buildAdminTestEmail,
   extractQrAttachment,
 } from '../lib/emailTemplates.js';
+import {
+  generateSixDigitOtp,
+  generateOtpSalt,
+  hashOtp,
+  verifyOtpHash,
+  hashResetAuthToken,
+} from '../lib/otp.js';
+import { verifyOtpSchema, resetPasswordSchema } from '../lib/validations/auth.js';
 import { checkRateLimit } from '../lib/rateLimit.js';
 import { generateTicketQRCode } from '../lib/tickets.js';
 
@@ -186,15 +194,19 @@ async function run() {
       qrCodeDataUrl: qrDataUrl,
     };
 
-    const resetMail = buildPasswordResetEmail({
+    const resetOtpMail = buildPasswordResetOtpEmail({
       name: 'Aman <script>alert(1)</script>',
-      resetUrl: `${baseUrl}/reset-password?token=abc123`,
-      expiresInMinutes: 20,
+      otp: '482910',
+      expiresInMinutes: 5,
       baseUrl,
     });
-    assert.strictEqual(resetMail.subject, 'Reset Your ANVAYA Account Password');
-    assert.ok(!resetMail.html.includes('<script>alert(1)</script>'));
-    assert.ok(resetMail.html.includes(`${baseUrl}/reset-password?token=abc123`));
+    assert.strictEqual(resetOtpMail.subject, 'ANVAYA – Your Password Reset Verification Code');
+    assert.ok(!resetOtpMail.html.includes('<script>alert(1)</script>'));
+    assert.ok(resetOtpMail.html.includes('4 8 2 9 1 0'));
+    assert.ok(resetOtpMail.text.includes('482910'));
+    assert.ok(resetOtpMail.html.includes('5 minutes'));
+    assert.ok(!resetOtpMail.html.includes('/reset-password?token='));
+    assert.ok(!resetOtpMail.text.includes('/reset-password?token='));
 
     const welcomeMail = buildWelcomeEmail({ name: 'Aman', email: 'aman@example.com', baseUrl });
     assert.ok(welcomeMail.html.includes('aman@example.com') && welcomeMail.text.includes('ANVAYA'));
@@ -202,10 +214,10 @@ async function run() {
     const pwChangedMail = buildPasswordChangedEmail({
       name: 'Aman',
       email: 'aman@example.com',
-      method: 'Password Reset Link',
+      method: 'Email OTP Verification',
       baseUrl,
     });
-    assert.ok(pwChangedMail.html.includes('Password Reset Link') && pwChangedMail.html.includes('aman@example.com'));
+    assert.ok(pwChangedMail.html.includes('Email OTP Verification') && pwChangedMail.html.includes('aman@example.com'));
 
     const qrAttachment = extractQrAttachment(qrDataUrl, mockBooking.bookingReference);
     assert.ok(qrAttachment && Buffer.isBuffer(qrAttachment.content) && qrAttachment.contentId === 'ticket-qr');
@@ -217,9 +229,16 @@ async function run() {
       destinationAddress: 'Agra, Uttar Pradesh, India',
       baseUrl,
     });
+    assert.strictEqual(confMail.subject, 'ANVAYA – Your Heritage Site Booking Is Confirmed!');
     assert.ok(
       confMail.html.includes('ANV-20261202-AABBCC') &&
+        confMail.html.includes('Aman Pandey') &&
         confMail.html.includes('aman@example.com') &&
+        confMail.html.includes('TKT-20261202-11223344') &&
+        confMail.html.includes('CF_PAY_987654321') &&
+        confMail.html.includes('UPI') &&
+        confMail.html.includes('View Booking') &&
+        confMail.html.includes('Download Ticket') &&
         confMail.html.includes('cid:ticket-qr') &&
         confMail.attachments.length === 1
     );
@@ -259,9 +278,39 @@ async function run() {
 
     // Ensure zero emojis across HTML outputs
     const emojiRegex = /[\u{1F300}-\u{1FAFF}]/u;
-    for (const doc of [resetMail, welcomeMail, pwChangedMail, confMail, receiptMail, cancelMail, refundMail, testDiag]) {
+    for (const doc of [resetOtpMail, welcomeMail, pwChangedMail, confMail, receiptMail, cancelMail, refundMail, testDiag]) {
       assert.ok(!emojiRegex.test(doc.html), `No emoji allowed in ${doc.subject}`);
     }
+
+    // Verify OTP cryptographic helpers & schemas
+    const otp = generateSixDigitOtp();
+    assert.ok(/^\d{6}$/.test(otp), 'OTP must be 6 digits');
+    const otpSalt = generateOtpSalt();
+    const otpHash = hashOtp(otp, otpSalt, 'aman@example.com');
+    assert.strictEqual(otpHash.length, 64, 'HMAC-SHA256 OTP hash is 64 hex chars');
+    assert.strictEqual(verifyOtpHash(otp, otpSalt, 'aman@example.com', otpHash), true);
+    assert.strictEqual(verifyOtpHash('000000', otpSalt, 'aman@example.com', otpHash), otp === '000000');
+    assert.strictEqual(verifyOtpHash(otp, otpSalt, 'other@example.com', otpHash), false);
+    assert.strictEqual(hashResetAuthToken('a'.repeat(64)).length, 64);
+    assert.strictEqual(verifyOtpSchema.safeParse({ email: 'a@b.com', otp: '123456' }).success, true);
+    assert.strictEqual(verifyOtpSchema.safeParse({ email: 'a@b.com', otp: '12345' }).success, false);
+    assert.strictEqual(verifyOtpSchema.safeParse({ email: 'a@b.com', otp: 'abcdef' }).success, false);
+    assert.strictEqual(
+      resetPasswordSchema.safeParse({
+        resetAuthorizationToken: 'a'.repeat(64),
+        newPassword: 'StrongPassword123!',
+        confirmPassword: 'StrongPassword123!',
+      }).success,
+      true
+    );
+    assert.strictEqual(
+      resetPasswordSchema.safeParse({
+        resetAuthorizationToken: 'a'.repeat(64),
+        newPassword: 'weak',
+        confirmPassword: 'weak',
+      }).success,
+      false
+    );
 
     pass('4. All 8 heritage email templates render safely with escaping, plain text, QR CID, and zero emojis');
   } catch (err) {

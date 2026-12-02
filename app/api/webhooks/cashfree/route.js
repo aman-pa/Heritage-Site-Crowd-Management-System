@@ -208,13 +208,21 @@ export async function POST(request) {
     }
 
     // 6. Idempotency Check: Already confirmed bookings must not be duplicated
-    if (booking.paymentStatus === 'completed' && booking.bookingStatus === 'confirmed') {
+    if (
+      ['completed', 'paid'].includes(booking.paymentStatus) &&
+      booking.bookingStatus === 'confirmed'
+    ) {
+      const confStatus = booking.notifications?.confirmationEmailStatus;
+      const rcptStatus = booking.notifications?.receiptEmailStatus;
+      if (!confStatus || confStatus === 'pending' || !rcptStatus || rcptStatus === 'pending') {
+        await sendPostPaymentBookingEmails(booking._id.toString(), request);
+      }
       console.log(`✅ Webhook idempotent check: ${booking.bookingReference} is already confirmed.`);
       return NextResponse.json(
-        { 
-          success: true, 
+        {
+          success: true,
           message: 'Notification acknowledged (idempotent)',
-          bookingReference: booking.bookingReference 
+          bookingReference: booking.bookingReference,
         },
         { status: 200 }
       );

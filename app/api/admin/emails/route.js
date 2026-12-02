@@ -74,6 +74,7 @@ export async function GET(request) {
     const formattedLogs = logs.map((doc) => ({
       id: doc._id.toString(),
       type: doc.type,
+      typeCode: (doc.type || '').toUpperCase(),
       recipient: doc.recipient,
       subject: doc.subject,
       from: doc.from,
@@ -89,6 +90,7 @@ export async function GET(request) {
       canRetry:
         ['failed', 'pending'].includes(doc.status) &&
         doc.type !== 'password_reset' &&
+        doc.type !== 'password_reset_otp' &&
         doc.type !== 'test_email',
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,

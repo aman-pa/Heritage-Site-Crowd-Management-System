@@ -5,8 +5,18 @@ import {
   loginSchema,
   updateProfileSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
+  verifyOtpSchema,
+  resetPasswordSchema,
 } from '../lib/validations/auth.js';
 import User from '../models/User.js';
+import {
+  generateSixDigitOtp,
+  generateOtpSalt,
+  hashOtp,
+  verifyOtpHash,
+  hashResetAuthToken,
+} from '../lib/otp.js';
 
 const JWT_SECRET = 'heritage_secret_key_jwt_authentication_token_2026_super_secure';
 const encodedSecret = new TextEncoder().encode(JWT_SECRET);
@@ -157,6 +167,57 @@ async function runSecurityTests() {
   assert(safeUser.__v === undefined, 'Internal Mongoose __v omitted from safe user payload');
   assert(safeUser.id === '6730a1b2c3d4e5f6a7b8c9d0', 'Safe user has proper string id');
   assert(safeUser.email === 'ananya@example.com', 'Safe user preserves email');
+
+  // ----------------------------------------------------
+  // TEST 6: Email OTP Recovery Security & Strong Password Rules
+  // ----------------------------------------------------
+  const generatedOtp = generateSixDigitOtp();
+  assert(/^\d{6}$/.test(generatedOtp), 'Generated OTP is exactly 6 digits');
+  const otpSalt = generateOtpSalt();
+  const otpHash = hashOtp(generatedOtp, otpSalt, 'ananya@example.com', 'PASSWORD_RESET');
+  assert(otpHash.length === 64 && otpHash !== generatedOtp, 'OTP is stored strictly as 64-char HMAC hash, never plaintext');
+  assert(verifyOtpHash(generatedOtp, otpSalt, 'ananya@example.com', otpHash, 'PASSWORD_RESET'), 'Constant-time OTP hash verification succeeds for valid OTP');
+  assert(!verifyOtpHash('999999', otpSalt, 'ananya@example.com', otpHash, 'PASSWORD_RESET') || generatedOtp === '999999', 'OTP hash verification rejects incorrect OTP');
+  assert(!verifyOtpHash(generatedOtp, otpSalt, 'attacker@example.com', otpHash, 'PASSWORD_RESET'), 'OTP hash is bound to target email');
+
+  assert(!forgotPasswordSchema.safeParse({ email: 'not-an-email' }).success, 'Forgot password rejects invalid email format');
+  assert(verifyOtpSchema.safeParse({ email: 'ananya@example.com', otp: '042918' }).success, 'OTP schema accepts valid 6-digit string with leading zero');
+  assert(!verifyOtpSchema.safeParse({ email: 'ananya@example.com', otp: '12345' }).success, 'OTP schema rejects 5-digit code');
+  assert(!verifyOtpSchema.safeParse({ email: 'ananya@example.com', otp: '12345a' }).success, 'OTP schema rejects non-numeric OTP');
+
+  const rawResetAuth = 'b'.repeat(64);
+  assert(hashResetAuthToken(rawResetAuth).length === 64, 'Reset authorization token hashed cleanly');
+  assert(
+    resetPasswordSchema.safeParse({
+      resetAuthorizationToken: rawResetAuth,
+      newPassword: 'StrongPassword2026!',
+      confirmPassword: 'StrongPassword2026!',
+    }).success,
+    'Strong reset password with matching confirmation accepted'
+  );
+  assert(
+    !resetPasswordSchema.safeParse({
+      resetAuthorizationToken: rawResetAuth,
+      newPassword: 'StrongPassword2026!',
+      confirmPassword: 'MismatchPassword2026!',
+    }).success,
+    'Password confirmation mismatch rejected'
+  );
+  assert(
+    !resetPasswordSchema.safeParse({
+      resetAuthorizationToken: rawResetAuth,
+      newPassword: 'weakpassword',
+      confirmPassword: 'weakpassword',
+    }).success,
+    'Weak reset password rejected'
+  );
+  assert(
+    !resetPasswordSchema.safeParse({
+      newPassword: 'StrongPassword2026!',
+      confirmPassword: 'StrongPassword2026!',
+    }).success,
+    'Password reset without OTP authorization token rejected'
+  );
 
   console.log(`\n====================================================`);
   console.log(`SECURITY TESTS RESULT: ${passed} PASSED, ${failed} FAILED`);

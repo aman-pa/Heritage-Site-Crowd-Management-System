@@ -28,14 +28,15 @@ const STATUS_BADGE_MAP = {
 };
 
 const TYPE_LABELS = {
-  welcome: 'Welcome Email',
-  password_reset: 'Password Reset',
-  password_changed: 'Password Changed',
-  booking_confirmation: 'Booking Confirmation',
-  payment_receipt: 'Payment Receipt',
-  booking_cancellation: 'Booking Cancellation',
-  refund_processed: 'Refund Processed',
-  test_email: 'Diagnostic Test',
+  password_reset_otp: 'PASSWORD_RESET_OTP',
+  password_changed: 'PASSWORD_CHANGED',
+  booking_confirmation: 'BOOKING_CONFIRMATION',
+  payment_receipt: 'PAYMENT_RECEIPT',
+  booking_cancellation: 'BOOKING_CANCELLATION',
+  refund_processed: 'REFUND_PROCESSED',
+  welcome: 'WELCOME',
+  password_reset: 'PASSWORD_RESET (Legacy)',
+  test_email: 'DIAGNOSTIC_TEST',
 };
 
 export default function AdminNotificationsPage() {
@@ -352,14 +353,15 @@ export default function AdminNotificationsPage() {
             className="px-3 py-1.5 rounded-xl border border-heritage-sandstone/30 bg-heritage-sandstone-50/50 text-xs"
           >
             <option value="all">All Notification Types</option>
-            <option value="welcome">Welcome Email</option>
-            <option value="password_reset">Password Reset</option>
-            <option value="password_changed">Password Changed</option>
-            <option value="booking_confirmation">Booking Confirmation</option>
-            <option value="payment_receipt">Payment Receipt</option>
-            <option value="booking_cancellation">Booking Cancellation</option>
-            <option value="refund_processed">Refund Processed</option>
-            <option value="test_email">Diagnostic Test</option>
+            <option value="password_reset_otp">PASSWORD_RESET_OTP</option>
+            <option value="password_changed">PASSWORD_CHANGED</option>
+            <option value="booking_confirmation">BOOKING_CONFIRMATION</option>
+            <option value="payment_receipt">PAYMENT_RECEIPT</option>
+            <option value="booking_cancellation">BOOKING_CANCELLATION</option>
+            <option value="refund_processed">REFUND_PROCESSED</option>
+            <option value="welcome">WELCOME</option>
+            <option value="test_email">DIAGNOSTIC_TEST</option>
+            <option value="password_reset">PASSWORD_RESET (Legacy)</option>
           </select>
         </div>
       </div>
@@ -383,10 +385,12 @@ export default function AdminNotificationsPage() {
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-heritage-sandstone-50/80 border-b border-heritage-sandstone/20 text-[10px] font-mono uppercase text-heritage-charcoal-500">
-                  <th className="py-3 px-4">Type &amp; Subject</th>
-                  <th className="py-3 px-4">Recipient</th>
+                  <th className="py-3 px-4">Notification Type</th>
+                  <th className="py-3 px-4">Recipient Email</th>
+                  <th className="py-3 px-4">Booking Reference</th>
                   <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Resend / Error Details</th>
+                  <th className="py-3 px-4">Resend Message ID</th>
+                  <th className="py-3 px-4">Failure Reason</th>
                   <th className="py-3 px-4">Timestamp</th>
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
@@ -394,28 +398,38 @@ export default function AdminNotificationsPage() {
               <tbody className="divide-y divide-heritage-sandstone/15">
                 {logs.map((log) => {
                   const statusCfg = STATUS_BADGE_MAP[log.status] || STATUS_BADGE_MAP.pending;
+                  const isResetCredentialLog =
+                    log.type === 'password_reset' || log.type === 'password_reset_otp';
                   return (
                     <tr key={log.id} className="hover:bg-heritage-sandstone-50/40">
-                      <td className="py-3.5 px-4 max-w-[230px]">
-                        <div className="font-semibold text-heritage-charcoal">
-                          {TYPE_LABELS[log.type] || log.type}
+                      <td className="py-3.5 px-4 max-w-[210px]">
+                        <div className="font-mono font-bold text-[11px] text-heritage-charcoal">
+                          {TYPE_LABELS[log.type] || log.typeCode || log.type}
                         </div>
-                        <div className="text-[11px] text-heritage-charcoal-400 truncate">
+                        <div className="text-[11px] text-heritage-charcoal-400 truncate mt-0.5">
                           {log.subject}
                         </div>
-                        {log.bookingId && (
-                          <Link
-                            href={`/admin/bookings/${log.bookingId}`}
-                            className="inline-block text-[10px] font-mono text-heritage-green underline mt-0.5"
-                          >
-                            Booking: {log.bookingReference}
-                          </Link>
-                        )}
                       </td>
                       <td className="py-3.5 px-4 font-mono text-[11px] text-heritage-charcoal">
                         {log.recipient}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 font-mono text-[11px] whitespace-nowrap">
+                        {log.bookingReference ? (
+                          log.bookingId ? (
+                            <Link
+                              href={`/admin/bookings/${log.bookingId}`}
+                              className="text-heritage-green underline font-semibold"
+                            >
+                              {log.bookingReference}
+                            </Link>
+                          ) : (
+                            <span className="text-heritage-charcoal">{log.bookingReference}</span>
+                          )
+                        ) : (
+                          <span className="text-heritage-charcoal-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
                         <Badge variant={statusCfg.variant}>{statusCfg.label}</Badge>
                         {log.retryCount > 0 && (
                           <span className="block text-[10px] font-mono text-heritage-charcoal-400 mt-1">
@@ -423,16 +437,23 @@ export default function AdminNotificationsPage() {
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 max-w-[260px]">
+                      <td className="py-3.5 px-4 max-w-[180px]">
                         {log.resendId ? (
                           <span className="font-mono text-[11px] text-emerald-700 break-all">
-                            ID: {log.resendId}
+                            {log.resendId}
                           </span>
-                        ) : log.errorMessage ? (
+                        ) : (
+                          <span className="text-heritage-charcoal-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 max-w-[240px]">
+                        {log.errorMessage || log.errorCode ? (
                           <div className="text-[11px] text-rose-700 leading-snug">
-                            <span className="font-mono font-bold block text-[10px]">
-                              {log.errorCode}
-                            </span>
+                            {log.errorCode && (
+                              <span className="font-mono font-bold block text-[10px]">
+                                {log.errorCode}
+                              </span>
+                            )}
                             {log.errorMessage}
                           </div>
                         ) : (
@@ -458,7 +479,7 @@ export default function AdminNotificationsPage() {
                           </Button>
                         ) : (
                           <span className="text-[10px] font-mono text-heritage-charcoal-400">
-                            {log.type === 'password_reset'
+                            {isResetCredentialLog
                               ? 'User Re-request'
                               : log.status === 'sent'
                               ? 'Delivered'

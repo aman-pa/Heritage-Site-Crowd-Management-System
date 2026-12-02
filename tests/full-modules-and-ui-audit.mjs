@@ -14,6 +14,7 @@ import mongoose from 'mongoose';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS, translateKey } from '../lib/translations.js';
 import { PHRASE_TRANSLATIONS, translateDynamicText } from '../lib/domTranslations.js';
 import { sendPostPaymentBookingEmails } from '../lib/bookingEmails.js';
+import { generateOtpSalt, hashOtp } from '../lib/otp.js';
 
 try {
   process.loadEnvFile('.env.local');
@@ -417,19 +418,29 @@ export async function runFullModulesAudit() {
     }
 
     // -------------------------------------------------------------
-    // 7. Resend Email Integration, Forgot Password & Reset Password Workflow
+    // 7. Resend Email Integration & 6-Digit Email OTP Password Recovery
     // -------------------------------------------------------------
     try {
-      const [loginHtmlRes, forgotUiRes, resetUiRes] = await Promise.all([
+      const [loginHtmlRes, forgotUiRes, resetUiRes, legacyGetResetRes] = await Promise.all([
         fetch(`${BASE_URL}/login`),
         fetch(`${BASE_URL}/forgot-password`),
         fetch(`${BASE_URL}/reset-password`),
+        fetch(`${BASE_URL}/api/auth/reset-password?token=legacytoken123456789012345678901234`),
       ]);
       assert.strictEqual(loginHtmlRes.status, 200);
       assert.strictEqual(forgotUiRes.status, 200);
       assert.strictEqual(resetUiRes.status, 200);
+      assert.strictEqual(legacyGetResetRes.status, 410, 'Legacy reset link validation endpoint is disabled');
       const loginHtml = await loginHtmlRes.text();
       assert.ok(loginHtml.includes('/forgot-password'), 'Login page contains link to Forgot Password');
+
+      // Invalid email format rejected
+      const invalidEmailOtpRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'not-a-valid-email' }),
+      });
+      assert.strictEqual(invalidEmailOtpRes.status, 400, 'Invalid email format rejected');
 
       // Anti-enumeration check: identical 200 response for non-existent vs existing email
       const unknownForgotRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
@@ -447,81 +458,178 @@ export async function runFullModulesAudit() {
       const unknownJson = await unknownForgotRes.json();
       const existingJson = await existingForgotRes.json();
       assert.strictEqual(unknownJson.message, existingJson.message, 'Forgot password preserves anti-enumeration');
+      assert.ok(!JSON.stringify(existingJson).includes('otp'), 'Plaintext OTP never returned in API response');
 
-      // Verify SHA-256 hashed reset token & expiry (15-30 mins) stored cleanly in DB
-      const userWithReset = await usersCollection.findOne({ email: visitorEmail });
-      assert.ok(userWithReset.passwordResetTokenHash && userWithReset.passwordResetTokenHash.length === 64, 'Stores SHA-256 reset token hash');
-      const ttlMs = new Date(userWithReset.passwordResetExpiresAt).getTime() - Date.now();
-      assert.ok(ttlMs > 14 * 60 * 1000 && ttlMs <= 21 * 60 * 1000, 'Reset token expiration within 15-30 min window');
-
-      // Verify expired token rejection
-      const expiredRawToken = crypto.randomBytes(32).toString('hex');
-      const expiredTokenHash = crypto.createHash('sha256').update(expiredRawToken).digest('hex');
-      await usersCollection.updateOne(
-        { email: visitorEmail },
-        {
-          $set: {
-            passwordResetTokenHash: expiredTokenHash,
-            passwordResetExpiresAt: new Date(Date.now() - 5 * 60 * 1000),
-          },
-        }
+      // Verify hashed OTP & 5-minute expiry stored cleanly in OtpVerification collection
+      const otpCol = db.collection('otpverifications');
+      const firstOtpRecord = await otpCol.findOne(
+        { email: visitorEmail, purpose: 'PASSWORD_RESET', status: 'pending' },
+        { sort: { createdAt: -1 } }
       );
-      const expiredCheckRes = await fetch(`${BASE_URL}/api/auth/reset-password?token=${expiredRawToken}`);
-      assert.strictEqual(expiredCheckRes.status, 400, 'Expired reset token rejected on GET');
-      const expiredPostRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+      assert.ok(firstOtpRecord, 'OtpVerification record created for PASSWORD_RESET');
+      assert.ok(firstOtpRecord.otpHash && firstOtpRecord.otpHash.length === 64, 'Stores 64-char HMAC hash of OTP');
+      const otpTtlMs = new Date(firstOtpRecord.expiresAt).getTime() - Date.now();
+      assert.ok(otpTtlMs > 3 * 60 * 1000 && otpTtlMs <= 5 * 60 * 1000 + 5000, 'OTP expiration set to 5 minutes');
+
+      // Verify Resend OTP issues new OTP and invalidates previous OTP
+      const resendOtpRes = await fetch(`${BASE_URL}/api/auth/resend-otp`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: expiredRawToken, newPassword: 'NewPass2026!', confirmPassword: 'NewPass2026!' }),
+        body: JSON.stringify({ email: visitorEmail }),
       });
-      assert.strictEqual(expiredPostRes.status, 400, 'Expired reset token rejected on POST');
+      assert.strictEqual(resendOtpRes.status, 200, 'Resend OTP succeeds');
+      const updatedFirstOtp = await otpCol.findOne({ _id: firstOtpRecord._id });
+      assert.strictEqual(updatedFirstOtp.status, 'invalidated', 'Old OTP invalidated after resend');
 
-      // Verify GET token validation endpoint for fresh token
-      const rawResetToken = crypto.randomBytes(32).toString('hex');
-      const rawTokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
-      await usersCollection.updateOne(
-        { email: visitorEmail },
+      // Test expired OTP rejection
+      const expiredSalt = generateOtpSalt();
+      const expiredOtpHash = hashOtp('112233', expiredSalt, visitorEmail, 'PASSWORD_RESET');
+      await otpCol.updateOne(
+        { email: visitorEmail, status: 'pending' },
         {
           $set: {
-            passwordResetTokenHash: rawTokenHash,
-            passwordResetExpiresAt: new Date(Date.now() + 20 * 60 * 1000),
+            otpHash: expiredOtpHash,
+            otpSalt: expiredSalt,
+            expiresAt: new Date(Date.now() - 60 * 1000),
+          },
+        }
+      );
+      const expiredVerifyRes = await fetch(`${BASE_URL}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, otp: '112233' }),
+      });
+      assert.strictEqual(expiredVerifyRes.status, 400, 'Expired OTP rejected');
+
+      // Issue fresh OTP via API & test >5 incorrect attempts lock
+      const lockReqRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail }),
+      });
+      assert.strictEqual(lockReqRes.status, 200);
+      const lockSalt = generateOtpSalt();
+      const knownLockOtp = '654321';
+      await otpCol.updateOne(
+        { email: visitorEmail, status: 'pending' },
+        {
+          $set: {
+            otpHash: hashOtp(knownLockOtp, lockSalt, visitorEmail, 'PASSWORD_RESET'),
+            otpSalt: lockSalt,
+            attemptCount: 0,
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+          },
+        }
+      );
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        const badRes = await fetch(`${BASE_URL}/api/auth/verify-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: visitorEmail, otp: '000000' }),
+        });
+        assert.strictEqual(badRes.status, 400, `Incorrect OTP attempt ${attempt} rejected`);
+      }
+      // 6th attempt even with correct OTP must fail because OTP is locked after 5 failed attempts
+      const lockedRes = await fetch(`${BASE_URL}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, otp: knownLockOtp }),
+      });
+      assert.strictEqual(lockedRes.status, 400, 'OTP locked after 5 incorrect attempts');
+
+      // Issue final valid OTP, verify it, and test single-use + reset password
+      const finalReqRes = await fetch(`${BASE_URL}/api/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail }),
+      });
+      assert.strictEqual(finalReqRes.status, 200);
+      const validSalt = generateOtpSalt();
+      const validOtp = '482910';
+      await otpCol.updateOne(
+        { email: visitorEmail, status: 'pending' },
+        {
+          $set: {
+            otpHash: hashOtp(validOtp, validSalt, visitorEmail, 'PASSWORD_RESET'),
+            otpSalt: validSalt,
+            attemptCount: 0,
+            expiresAt: new Date(Date.now() + 5 * 60 * 1000),
           },
         }
       );
 
-      const checkValidRes = await fetch(`${BASE_URL}/api/auth/reset-password?token=${rawResetToken}`);
-      assert.strictEqual(checkValidRes.status, 200);
-      const checkValidJson = await checkValidRes.json();
-      assert.strictEqual(checkValidJson.valid, true);
+      // Cannot reset password without OTP verification
+      const unauthResetRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          resetAuthorizationToken: 'f'.repeat(64),
+          newPassword: 'NewPass2026!',
+          confirmPassword: 'NewPass2026!',
+        }),
+      });
+      assert.strictEqual(unauthResetRes.status, 400, 'Reset blocked without valid OTP verification');
+
+      // Verify valid OTP
+      const verifyOkRes = await fetch(`${BASE_URL}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, otp: validOtp }),
+      });
+      assert.strictEqual(verifyOkRes.status, 200, 'Valid 6-digit OTP verified');
+      const verifyOkJson = await verifyOkRes.json();
+      const resetAuthorizationToken = verifyOkJson.data?.resetAuthorizationToken;
+      assert.ok(resetAuthorizationToken && resetAuthorizationToken.length >= 64, 'Issued short-lived single-use reset authorization token');
+
+      // Reusing same OTP immediately fails (single-use)
+      const otpReplayRes = await fetch(`${BASE_URL}/api/auth/verify-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: visitorEmail, otp: validOtp }),
+      });
+      assert.strictEqual(otpReplayRes.status, 400, 'OTP cannot be reused after successful verification');
 
       // Reject mismatched confirmation password
       const mismatchRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: rawResetToken, newPassword: 'NewPass2026!', confirmPassword: 'OtherPass2026!' }),
+        body: JSON.stringify({
+          resetAuthorizationToken,
+          newPassword: 'NewPass2026!',
+          confirmPassword: 'OtherPass2026!',
+        }),
       });
       assert.strictEqual(mismatchRes.status, 400);
 
-      // Succeed with valid token + strong password
+      // Succeed with valid resetAuthorizationToken + strong password
       const resetOkRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: rawResetToken, newPassword: 'NewPass2026!', confirmPassword: 'NewPass2026!' }),
+        body: JSON.stringify({
+          resetAuthorizationToken,
+          newPassword: 'NewPass2026!',
+          confirmPassword: 'NewPass2026!',
+        }),
       });
       assert.strictEqual(resetOkRes.status, 200);
 
-      // Single-use check: reusing the exact same token must fail with 400
+      // Single-use check: reusing the exact same reset authorization token must fail with 400
       const replayRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: rawResetToken, newPassword: 'AnotherPass2026!', confirmPassword: 'AnotherPass2026!' }),
+        body: JSON.stringify({
+          resetAuthorizationToken,
+          newPassword: 'AnotherPass2026!',
+          confirmPassword: 'AnotherPass2026!',
+        }),
       });
-      assert.strictEqual(replayRes.status, 400, 'Reset token is strictly single-use');
+      assert.strictEqual(replayRes.status, 400, 'Reset authorization token is strictly single-use');
 
       // Old password fails; new password logs in cleanly
       const oldLoginRes = await fetch(`${BASE_URL}/api/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: visitorEmail, password: 'TestPassword123!' }),
+        body: JSON.stringify({ email: visitorEmail, password: 'Password123!' }),
       });
       assert.strictEqual(oldLoginRes.status, 401, 'Old password invalid after reset');
 
@@ -532,12 +640,12 @@ export async function runFullModulesAudit() {
       });
       assert.strictEqual(newLoginRes.status, 200, 'New password succeeds on login');
 
-      // Check EmailLog records were tracked cleanly for welcome, reset, password change, confirmation, receipt & cancellation
+      // Check EmailLog records were tracked cleanly for welcome, OTP reset, password change, confirmation, receipt & cancellation
       const emailLogsCol = db.collection('emaillogs');
       const emailLogs = await emailLogsCol.find({ recipient: visitorEmail }).toArray();
       const loggedTypes = new Set(emailLogs.map((l) => l.type));
       assert.ok(loggedTypes.has('welcome'), 'EmailLog records welcome email');
-      assert.ok(loggedTypes.has('password_reset'), 'EmailLog records password_reset delivery status');
+      assert.ok(loggedTypes.has('password_reset_otp'), 'EmailLog records password_reset_otp delivery status');
       assert.ok(loggedTypes.has('password_changed'), 'EmailLog records password_changed notification');
       assert.ok(loggedTypes.has('booking_confirmation'), 'EmailLog records booking_confirmation delivery status');
       assert.ok(loggedTypes.has('payment_receipt'), 'EmailLog records payment_receipt delivery status');
@@ -568,14 +676,14 @@ export async function runFullModulesAudit() {
       assert.strictEqual(testEmailSendJson.data.status, 'SENT');
       assert.ok(testEmailSendJson.data.emailId, 'Resend returned real message ID');
 
-      // Verify password_reset logs cannot be replayed by Admin retry
-      const pwResetLog = emailLogs.find((l) => l.type === 'password_reset');
+      // Verify password_reset_otp logs cannot be replayed by Admin retry
+      const pwResetOtpLog = emailLogs.find((l) => l.type === 'password_reset_otp');
       const blockedRetryRes = await fetch(`${BASE_URL}/api/admin/emails/retry`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
-        body: JSON.stringify({ logId: pwResetLog._id.toString() }),
+        body: JSON.stringify({ logId: pwResetOtpLog._id.toString() }),
       });
-      assert.strictEqual(blockedRetryRes.status, 400, 'Admin retry strictly refuses password_reset token replay');
+      assert.strictEqual(blockedRetryRes.status, 400, 'Admin retry strictly refuses password_reset_otp replay');
 
       // Verify already SENT logs cannot be duplicated by retry
       if (testEmailSendJson.data.logId) {
@@ -587,9 +695,9 @@ export async function runFullModulesAudit() {
         assert.strictEqual(dupRetryRes.status, 409, 'Admin retry refuses duplicating SENT logs');
       }
 
-      recordPass('MOD 7: Welcome, Forgot/Reset/Changed password, Cancellation emails, Admin Email Portal & Resend verified');
+      recordPass('MOD 7: Welcome, Email OTP Forgot/Reset/Changed password, Cancellation emails, Admin Email Portal & Resend verified');
     } catch (err) {
-      recordFail('MOD 7: Resend email & Forgot/Reset password flow', err);
+      recordFail('MOD 7: Resend email & Email OTP Forgot/Reset password flow', err);
     }
   } finally {
     // Clean up all temporary module & audit test fixtures cleanly
@@ -601,6 +709,9 @@ export async function runFullModulesAudit() {
       if (createdSiteId) {
         await sitesCollection.deleteOne({ _id: new mongoose.Types.ObjectId(createdSiteId) });
       }
+      await db.collection('otpverifications').deleteMany({
+        email: { $in: [visitorEmail, adminEmail, staffEmail] },
+      });
       await db.collection('emaillogs').deleteMany({
         $or: [
           { recipient: { $in: [visitorEmail, adminEmail, staffEmail, 'delivered@resend.dev'] } },
