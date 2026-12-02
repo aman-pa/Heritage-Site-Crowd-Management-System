@@ -51,7 +51,10 @@ export default function AboutPage() {
             </h2>
 
             <p className="text-sm sm:text-base text-heritage-charcoal-700 leading-relaxed">
-              India is home to thousands of monumental structures representing centuries of artistic and architectural genius. Iconic destinations like the <strong>Taj Mahal</strong>, <strong>Red Fort</strong>, and <strong>Qutub Minar</strong> attract millions of visitors annually.
+              <T
+                k="about.missionP1"
+                fallback="India is home to thousands of monumental structures representing centuries of artistic and architectural genius. Iconic destinations like the Taj Mahal, Red Fort, and Qutub Minar attract millions of visitors annually."
+              />
             </p>
 
             <p className="text-sm text-heritage-charcoal-600 leading-relaxed">
@@ -59,7 +62,10 @@ export default function AboutPage() {
             </p>
 
             <p className="text-sm text-heritage-charcoal-600 leading-relaxed">
-              <strong className="text-heritage-green font-semibold">ANVAYA</strong> solves this through <strong>Intelligent Capacity Management</strong>: providing tourists with advance crowd visibility and offering curators tools to prevent overbooking.
+              <T
+                k="about.missionP3"
+                fallback="ANVAYA solves this through Intelligent Capacity Management: providing tourists with advance crowd visibility and offering curators tools to prevent overbooking."
+              />
             </p>
           </div>
 

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { SUPPORTED_LANGUAGES, translateKey } from '@/lib/translations';
+import DomTranslator from '@/components/i18n/DomTranslator';
 
 const LanguageContext = createContext(null);
 const STORAGE_KEY = 'anvaya_language';
@@ -46,6 +47,7 @@ export function LanguageProvider({ children }) {
       }}
     >
       {children}
+      <DomTranslator />
     </LanguageContext.Provider>
   );
 }

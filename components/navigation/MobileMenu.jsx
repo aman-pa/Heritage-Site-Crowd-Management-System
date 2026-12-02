@@ -101,10 +101,10 @@ export default function MobileMenu({ isOpen, onClose }) {
                 {user.name ? user.name.charAt(0).toUpperCase() : (isAdmin ? 'A' : 'V')}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-heritage-charcoal truncate">
+                <p data-no-translate="true" className="text-xs font-bold text-heritage-charcoal truncate">
                   {user.name}
                 </p>
-                <p className="text-[11px] text-heritage-charcoal-500 truncate">
+                <p data-no-translate="true" className="text-[11px] text-heritage-charcoal-500 truncate">
                   {user.email}
                 </p>
               </div>

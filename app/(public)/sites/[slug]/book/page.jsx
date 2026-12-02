@@ -346,7 +346,7 @@ export default function BookingWizardPage({ params }) {
               </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-heritage-charcoal">
-              {t('booking.title', 'Reserve Timed Entry Pass')} — {currentSite.name}
+              {t('booking.title', 'Reserve Timed Entry Pass')} — <span>{currentSite.name}</span>
             </h1>
             <p className="text-xs text-heritage-charcoal-500 font-sans">
               Dynamic capacity controls model staggered tourist flow. Select your intended visit date and entrance slot below.

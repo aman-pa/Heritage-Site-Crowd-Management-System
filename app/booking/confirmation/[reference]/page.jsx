@@ -250,7 +250,7 @@ export default function BookingConfirmationPage({ params }) {
               Reservation Confirmed!
             </h1>
             <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans max-w-md mx-auto">
-              Your visit permit to <strong>{booking.siteName}</strong> has been secured with guaranteed entry slot allocation.
+              {`Your visit permit to ${booking.siteName} has been secured with guaranteed entry slot allocation.`}
             </p>
           </div>
 

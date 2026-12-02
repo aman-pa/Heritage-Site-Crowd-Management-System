@@ -11,6 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
 import { SUPPORTED_LANGUAGES, TRANSLATIONS, translateKey } from '../lib/translations.js';
+import { PHRASE_TRANSLATIONS, translateDynamicText } from '../lib/domTranslations.js';
 
 try {
   process.loadEnvFile('.env.local');
@@ -67,7 +68,60 @@ export async function runFullModulesAudit() {
       'Welcome',
       'English dashboard greeting uses Welcome instead of Namaste'
     );
-    recordPass('MOD 1: 10-language translation catalog verified across all keys');
+
+    // Verify full-page DOM translation catalog covers all 9 target languages and dynamic templates
+    const targetLangs = ['hi', 'bn', 'te', 'mr', 'ta', 'fr', 'es', 'de', 'ja'];
+    for (const [phrase, translations] of Object.entries(PHRASE_TRANSLATIONS)) {
+      for (const code of targetLangs) {
+        assert.ok(
+          typeof translations[code] === 'string' && translations[code].trim().length > 0,
+          `Missing DOM phrase translation for "${phrase}" in "${code}"`
+        );
+      }
+    }
+    for (const code of targetLangs) {
+      assert.notStrictEqual(
+        translateDynamicText(code, 'Featured Heritage Monuments'),
+        'Featured Heritage Monuments',
+        `Translates page heading in ${code}`
+      );
+      assert.notStrictEqual(
+        translateDynamicText(code, 'Old Delhi, Delhi'),
+        'Old Delhi, Delhi',
+        `Translates monument city/state pair in ${code}`
+      );
+      assert.notStrictEqual(
+        translateDynamicText(code, 'Sun Temple Konark'),
+        'Sun Temple Konark',
+        `Translates monument title in ${code}`
+      );
+      assert.notStrictEqual(
+        translateDynamicText(code, 'All States (6 monuments)'),
+        'All States (6 monuments)',
+        `Translates filter template in ${code}`
+      );
+      assert.notStrictEqual(
+        translateDynamicText(code, '32 seats left'),
+        '32 seats left',
+        `Translates slot seat count in ${code}`
+      );
+      assert.notStrictEqual(
+        translateDynamicText(code, 'Pay ₹250 via Cashfree'),
+        'Pay ₹250 via Cashfree',
+        `Translates payment CTA in ${code}`
+      );
+      assert.strictEqual(
+        translateDynamicText(code, 'ANV-20261202-123456'),
+        'ANV-20261202-123456',
+        `Preserves booking reference in ${code}`
+      );
+      assert.strictEqual(
+        translateDynamicText(code, 'visitor@example.com'),
+        'visitor@example.com',
+        `Preserves email addresses in ${code}`
+      );
+    }
+    recordPass('MOD 1: 10-language translation & full-DOM phrase catalog verified across all keys');
   } catch (err) {
     recordFail('MOD 1: 10-language translation catalog', err);
   }
@@ -79,9 +133,13 @@ export async function runFullModulesAudit() {
     assert.ok(globalsCss.includes('html.dark'), 'Dark mode styles defined in globals.css');
     const navbarSrc = fs.readFileSync(path.join(process.cwd(), 'components', 'navigation', 'Navbar.jsx'), 'utf8');
     assert.ok(navbarSrc.includes('LanguageToggle') && navbarSrc.includes('ThemeToggle'), 'Navbar includes both LanguageToggle and ThemeToggle');
+    const langCtxSrc = fs.readFileSync(path.join(process.cwd(), 'context', 'LanguageContext.jsx'), 'utf8');
+    assert.ok(langCtxSrc.includes('DomTranslator'), 'LanguageProvider mounts automatic DomTranslator');
+    const domTransSrc = fs.readFileSync(path.join(process.cwd(), 'components', 'i18n', 'DomTranslator.jsx'), 'utf8');
+    assert.ok(domTransSrc.includes("startsWith('/admin')"), 'DomTranslator keeps admin enclave strictly in English');
     const adminHeaderSrc = fs.readFileSync(path.join(process.cwd(), 'components', 'admin', 'AdminHeader.jsx'), 'utf8');
     assert.ok(adminHeaderSrc.includes('ThemeToggle'), 'AdminHeader includes ThemeToggle');
-    recordPass('MOD 2: Dark/Light theme toggle and Language toggle wired into User & Admin UI');
+    recordPass('MOD 2: Dark/Light theme toggle, Language toggle, and DomTranslator wired into UI');
   } catch (err) {
     recordFail('MOD 2: Dark/Light theme & UI wiring', err);
   }

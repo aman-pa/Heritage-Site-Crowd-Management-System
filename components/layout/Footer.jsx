@@ -190,7 +190,9 @@ export default function Footer() {
       <div className="border-t border-heritage-sandstone/10 bg-heritage-charcoal-900 py-6 text-xs text-heritage-charcoal-400">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <p>
-            &copy; {currentYear} <strong className="text-white font-semibold">ANVAYA</strong>. All rights reserved. Where Heritage Connects Generations.
+            &copy; {currentYear} <strong data-no-translate="true" className="text-white font-semibold">ANVAYA</strong>.{' '}
+            <T k="footer.rights" fallback="All rights reserved." />{' '}
+            <T k="brand.tagline" fallback="Where Heritage Connects Generations" />
           </p>
           <p className="text-[11px] font-mono text-heritage-sandstone-400">
             Adheres to Indian Architectural Heritage & Smart Governance Standards

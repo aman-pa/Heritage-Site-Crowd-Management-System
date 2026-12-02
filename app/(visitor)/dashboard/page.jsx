@@ -273,7 +273,7 @@ export default function VisitorDashboard() {
               </div>
 
               <h1 className="font-serif text-2xl sm:text-4xl font-bold text-heritage-charcoal">
-                {t('dashboard.greeting', 'Welcome')}, {user?.name || 'Visitor'}
+                {t('dashboard.greeting', 'Welcome')}, <span data-no-translate="true">{user?.name || 'Visitor'}</span>
               </h1>
               <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans max-w-xl">
                 {t(
@@ -300,7 +300,7 @@ export default function VisitorDashboard() {
               <p className="text-heritage-charcoal-400 uppercase tracking-wider text-[10px] font-bold">
                 Registered Email
               </p>
-              <p className="font-semibold text-heritage-charcoal mt-1 truncate">
+              <p data-no-translate="true" className="font-semibold text-heritage-charcoal mt-1 truncate">
                 {user?.email}
               </p>
             </div>
