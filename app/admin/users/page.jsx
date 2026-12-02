@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   Users,
   Search,
@@ -21,8 +22,12 @@ import Skeleton from '@/components/ui/Skeleton';
 import Modal from '@/components/ui/Modal';
 import { useAuth } from '@/hooks/useAuth';
 
-export default function AdminUsersPage() {
+function AdminUsersContent() {
   const { user: currentUser } = useAuth();
+  const searchParams = useSearchParams();
+  const queryRole = searchParams.get('role');
+  const initialRole = ['visitor', 'admin', 'staff'].includes(queryRole) ? queryRole : 'all';
+
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 15, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -30,8 +35,13 @@ export default function AdminUsersPage() {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState('all');
+  const [roleFilter, setRoleFilter] = useState(initialRole);
   const [activeFilter, setActiveFilter] = useState('all');
+
+  useEffect(() => {
+    const nextRole = ['visitor', 'admin', 'staff'].includes(queryRole) ? queryRole : 'all';
+    setRoleFilter(nextRole);
+  }, [queryRole]);
 
   // Visitor Detail Modal
   const [selectedUser, setSelectedUser] = useState(null);
@@ -120,10 +130,12 @@ export default function AdminUsersPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-heritage-sandstone/30">
         <div>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-heritage-charcoal">
-            Visitor & User Accounts
+            {roleFilter === 'staff' ? 'Monument Staff Accounts' : 'Visitor & User Accounts'}
           </h1>
           <p className="text-xs text-heritage-charcoal-400 font-sans mt-1">
-            Registered visitor accounts, verification status, and historical booking activity.
+            {roleFilter === 'staff'
+              ? 'Active field gate staff accounts, status controls, and checkpoint authorizations.'
+              : 'Registered visitor accounts, verification status, and historical booking activity.'}
           </p>
         </div>
       </div>
@@ -449,5 +461,20 @@ export default function AdminUsersPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+export default function AdminUsersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-6">
+          <Skeleton variant="title" className="w-64 h-8" />
+          <Skeleton variant="card" className="h-64" />
+        </div>
+      }
+    >
+      <AdminUsersContent />
+    </Suspense>
   );
 }

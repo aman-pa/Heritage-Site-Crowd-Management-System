@@ -4,6 +4,7 @@ import Booking from '@/models/Booking';
 import TimeSlot from '@/models/TimeSlot';
 import { getSessionUser } from '@/lib/auth';
 import { getSiteBySlug } from '@/constants/heritageSites';
+import { getLiveSiteBySlug } from '@/lib/sites';
 import { calculateBookingTotal } from '@/constants/pricing';
 import { generateBookingReference } from '@/lib/tickets';
 import { reserveSlotCapacity } from '@/lib/slots';
@@ -61,8 +62,9 @@ export async function POST(request) {
       );
     }
 
-    // Validate site exists
-    const monument = getSiteBySlug(siteSlug);
+    // Validate site exists (checking static catalog first, then live MongoDB destinations)
+    const staticMonument = getSiteBySlug(siteSlug);
+    const monument = staticMonument || (await getLiveSiteBySlug(siteSlug));
     if (!monument) {
       return NextResponse.json(
         { success: false, message: `Heritage monument '${siteSlug}' is not recognized in the system.` },
@@ -88,9 +90,13 @@ export async function POST(request) {
 
     // 2. Server-Side Price Calculation (Enforce official tariffs; client prices are NEVER trusted)
     const mausoleumAddon = Boolean(body.includeMausoleum || body.mausoleumAddon);
+    const customTariffs = !staticMonument && monument.entryFee ? monument.entryFee : null;
     let pricing;
     try {
-      pricing = calculateBookingTotal(siteSlug, tickets, { includeMausoleum: mausoleumAddon });
+      pricing = calculateBookingTotal(monument.slug, tickets, {
+        includeMausoleum: mausoleumAddon,
+        customTariffs,
+      });
     } catch (pricingErr) {
       return NextResponse.json(
         { success: false, message: pricingErr.message || 'Invalid ticket configuration or zero quantity.' },
@@ -340,6 +346,7 @@ export async function GET(request) {
             id: b._id.toString(),
             bookingReference: b.bookingReference,
             heritageSite: b.heritageSite,
+            siteSlug: b.heritageSite,
             siteName: b.siteName,
             siteLocation: b.siteLocation,
             visitDate: b.visitDate,
@@ -354,6 +361,7 @@ export async function GET(request) {
             ticketCode: b.ticketCode,
             hasQrPass: Boolean(b.qrCodeDataUrl),
             cancellation: b.cancellation,
+            refund: b.refund || null,
             createdAt: b.createdAt,
           })),
         },

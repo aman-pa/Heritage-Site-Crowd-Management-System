@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Menu, LogOut, Shield, ChevronDown, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 
 export default function AdminHeader({ onMenuClick }) {
   const router = useRouter();
@@ -46,6 +47,10 @@ export default function AdminHeader({ onMenuClick }) {
 
       {/* Admin User Profile & Logout Action */}
       <div className="flex items-center gap-3 sm:gap-4">
+        <ThemeToggle showLabel />
+
+        <div className="h-6 w-px bg-heritage-sandstone/30 hidden sm:block" />
+
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-full bg-heritage-green/10 border border-heritage-green/20 text-heritage-green flex items-center justify-center font-bold text-xs">
             {user?.name ? user.name.slice(0, 2).toUpperCase() : 'AD'}
@@ -55,7 +60,7 @@ export default function AdminHeader({ onMenuClick }) {
               {user?.name || 'Administrator'}
             </p>
             <p className="text-[10px] font-mono text-heritage-gold-600 font-semibold">
-              Super Admin
+              {user?.role === 'admin' ? 'Super Admin' : user?.role || 'Administrator'}
             </p>
           </div>
         </div>

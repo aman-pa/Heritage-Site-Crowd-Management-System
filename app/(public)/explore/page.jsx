@@ -23,9 +23,11 @@ import {
   getAllCategories,
   getAllStates,
 } from '@/constants/heritageSites';
+import { useLanguage } from '@/context/LanguageContext';
 
 function ExploreContent() {
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const initialQuery = searchParams.get('q') || '';
 
   const [sites, setSites] = useState(HERITAGE_SITES);
@@ -131,9 +133,12 @@ function ExploreContent() {
       <Container size="xl">
         {/* Page Header */}
         <SectionHeading
-          eyebrow="Directory & Search"
-          title="Explore Heritage Destinations"
-          description="Discover India's most celebrated archaeological wonders. Filter by state, epoch, and real-time visitor density to plan a tranquil itinerary."
+          eyebrow={t('explore.eyebrow', 'Directory & Search')}
+          title={t('explore.title', 'Explore Heritage Destinations')}
+          description={t(
+            'explore.description',
+            "Discover India's most celebrated archaeological wonders. Filter by state, epoch, and real-time visitor density to plan a tranquil itinerary."
+          )}
         />
 
         {/* Filter & Search Control Panel */}
@@ -142,7 +147,7 @@ function ExploreContent() {
             {/* Search Bar Input */}
             <div className="flex-1 max-w-lg">
               <Input
-                placeholder="Search by monument name, city, or architecture..."
+                placeholder={t('explore.searchPlaceholder', 'Search by monument name, city, or architecture...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 leftIcon={Search}
@@ -239,7 +244,7 @@ function ExploreContent() {
                 leftIcon={RotateCcw}
                 className="w-full justify-center"
               >
-                Reset Filters
+                {t('explore.reset', 'Reset Filters')}
               </Button>
             </div>
           </div>

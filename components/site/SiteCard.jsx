@@ -5,6 +5,7 @@ import SiteLocation from './SiteLocation';
 import SiteCategory from './SiteCategory';
 import SiteRating from './SiteRating';
 import CrowdBadge from '@/components/crowd/CrowdBadge';
+import T from '@/components/ui/T';
 
 /**
  * ANVAYA Heritage Destination Card Component
@@ -94,7 +95,7 @@ export default function SiteCard({ site, className = '' }) {
           className="inline-flex items-center gap-1 font-semibold text-heritage-sandstone-800 hover:text-heritage-green group-hover:translate-x-0.5 transition-all focus:outline-none focus:underline"
           aria-label={`Explore details and visitor guidelines for ${name}`}
         >
-          <span>Explore Details</span>
+          <span><T k="site.exploreDetails" fallback="Explore Details" /></span>
           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
         </Link>
       </div>

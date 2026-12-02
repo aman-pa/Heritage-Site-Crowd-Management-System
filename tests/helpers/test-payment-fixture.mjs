@@ -81,9 +81,9 @@ export async function executeTestFixturePayment({
     };
   }
 
-  // Success
-  await bookingsCollection.updateOne(
-    { _id: booking._id },
+  // Success — atomic conditional update prevents overwriting concurrent cancellation
+  const updateRes = await bookingsCollection.updateOne(
+    { _id: booking._id, bookingStatus: { $in: ['pending', 'failed'] } },
     {
       $set: {
         bookingStatus: 'confirmed',
@@ -97,6 +97,14 @@ export async function executeTestFixturePayment({
       },
     }
   );
+
+  if (updateRes.modifiedCount === 0) {
+    const latest = await bookingsCollection.findOne({ _id: booking._id });
+    if (latest?.bookingStatus === 'cancelled') {
+      return { status: 400, success: false, code: 'BOOKING_CANCELLED', message: 'Cannot process payment on cancelled booking.' };
+    }
+    return { status: 400, success: false, code: 'ALREADY_PAID', message: 'Payment already completed for this booking.' };
+  }
 
   const qrRes = await ensureBookingQRCode(booking._id.toString());
   const updatedDoc = await bookingsCollection.findOne({ _id: booking._id });

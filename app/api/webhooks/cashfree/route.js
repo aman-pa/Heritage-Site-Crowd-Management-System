@@ -224,43 +224,66 @@ export async function POST(request) {
     const paymentSuccess = isPaymentSuccessful(order.orderStatus, payment.paymentStatus);
     const normalizedStatus = normalizePaymentStatus(payment.paymentStatus || order.orderStatus);
 
-    booking.payment.orderStatus = order.orderStatus;
-    booking.payment.webhookEventType = eventType;
-    booking.payment.lastWebhookAt = new Date();
+    const paymentFields = {
+      'payment.orderStatus': order.orderStatus,
+      'payment.webhookEventType': eventType,
+      'payment.lastWebhookAt': new Date(),
+    };
 
     if (payment.cfPaymentId) {
-      booking.payment.cfPaymentId = payment.cfPaymentId;
-      booking.payment.paymentStatus = payment.paymentStatus;
-      booking.payment.paymentMethod = payment.paymentMethod;
-      booking.payment.paymentAmount = payment.paymentAmount;
-      booking.payment.paymentTime = payment.paymentTime ? new Date(payment.paymentTime) : new Date();
-      booking.payment.bankReference = payment.bankReference;
-      booking.payment.paymentMessage = payment.paymentMessage;
+      paymentFields['payment.cfPaymentId'] = payment.cfPaymentId;
+      paymentFields['payment.paymentStatus'] = payment.paymentStatus;
+      paymentFields['payment.paymentMethod'] = payment.paymentMethod;
+      paymentFields['payment.paymentAmount'] = payment.paymentAmount;
+      paymentFields['payment.paymentTime'] = payment.paymentTime ? new Date(payment.paymentTime) : new Date();
+      paymentFields['payment.bankReference'] = payment.bankReference;
+      paymentFields['payment.paymentMessage'] = payment.paymentMessage;
     }
 
-    // 9. Handle Success Event
+    // 9. Handle Success Event (atomically guard against overwriting cancelled bookings)
     if (paymentSuccess) {
-      booking.bookingStatus = 'confirmed';
-      booking.paymentStatus = 'completed';
-      booking.paymentMethod = 'cashfree';
-      booking.payment.paidAt = new Date();
+      const confirmed = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          bookingStatus: { $in: ['pending', 'failed'] },
+        },
+        {
+          $set: {
+            ...paymentFields,
+            bookingStatus: 'confirmed',
+            paymentStatus: 'completed',
+            paymentMethod: 'cashfree',
+            'payment.paidAt': new Date(),
+          },
+        },
+        { new: true }
+      );
 
-      await booking.save();
+      if (!confirmed) {
+        return NextResponse.json(
+          {
+            success: true,
+            message: 'Webhook acknowledged without modifying non-pending reservation.',
+            bookingReference: booking.bookingReference,
+          },
+          { status: 200 }
+        );
+      }
 
       // Ensure QR ticket is generated
       try {
-        await ensureBookingQRCode(booking._id.toString());
+        await ensureBookingQRCode(confirmed._id.toString());
       } catch (qrErr) {
         console.error('QR ticket generation in webhook warning:', qrErr.message);
       }
 
-      console.log(`✅ Webhook confirmed booking: ${booking.bookingReference}`);
+      console.log(`✅ Webhook confirmed booking: ${confirmed.bookingReference}`);
 
       return NextResponse.json(
         {
           success: true,
           message: 'Payment confirmed and reservation finalized successfully.',
-          bookingReference: booking.bookingReference,
+          bookingReference: confirmed.bookingReference,
           status: 'confirmed'
         },
         { status: 200 }
@@ -269,11 +292,20 @@ export async function POST(request) {
 
     // 10. Handle Failed / Cancelled Event
     if (normalizedStatus === 'failed' || normalizedStatus === 'cancelled') {
-      booking.bookingStatus = 'failed';
-      booking.paymentStatus = normalizedStatus;
-      booking.payment.failureReason = payment.paymentMessage || `Payment ${normalizedStatus}`;
-
-      await booking.save();
+      await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          bookingStatus: { $in: ['pending', 'failed'] },
+        },
+        {
+          $set: {
+            ...paymentFields,
+            bookingStatus: 'failed',
+            paymentStatus: normalizedStatus,
+            'payment.failureReason': payment.paymentMessage || `Payment ${normalizedStatus}`,
+          },
+        }
+      );
 
       console.log(`❌ Webhook recorded payment ${normalizedStatus} for: ${booking.bookingReference}`);
 
@@ -289,8 +321,10 @@ export async function POST(request) {
     }
 
     // 11. Handle Pending Status
-    booking.paymentStatus = normalizedStatus;
-    await booking.save();
+    await Booking.findOneAndUpdate(
+      { _id: booking._id, bookingStatus: { $in: ['pending', 'failed'] } },
+      { $set: { ...paymentFields, paymentStatus: normalizedStatus } }
+    );
 
     return NextResponse.json(
       {

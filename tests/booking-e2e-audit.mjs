@@ -528,6 +528,13 @@ export async function runBookingAudit() {
   console.log(`TOTAL TESTS: ${passed + failed} | PASSED: ${passed} | FAILED: ${failed}`);
   console.log('================================================================\n');
 
+  // Cleanup temporary test bookings, slots, and users
+  try {
+    await bookingsCollection.deleteMany({ 'visitorDetails.primaryEmail': { $in: testEmails } });
+    await usersCollection.deleteMany({ email: { $in: testEmails } });
+    await slotsCollection.deleteMany({ date: tomorrowStr, heritageSite: 'taj-mahal' });
+  } catch (cleanErr) {}
+
   await mongoose.disconnect();
 
   if (failed > 0) {

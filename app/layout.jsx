@@ -1,5 +1,7 @@
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
+import { ThemeProvider } from '@/context/ThemeContext';
+import { LanguageProvider } from '@/context/LanguageContext';
 
 export const metadata = {
   title: "ANVAYA – Where Heritage Connects Generations | Smart Tourism Platform",
@@ -23,9 +25,18 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className="bg-heritage-ivory text-heritage-charcoal min-h-screen flex flex-col antialiased selection:bg-heritage-sandstone/30 selection:text-heritage-green font-sans">
-        <AuthProvider>{children}</AuthProvider>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var t=localStorage.getItem('anvaya_theme');if(t==='dark'){document.documentElement.classList.add('dark');}var l=localStorage.getItem('anvaya_language');if(l){document.documentElement.lang=l;}}catch(e){}})();`,
+          }}
+        />
+        <ThemeProvider>
+          <LanguageProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </LanguageProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

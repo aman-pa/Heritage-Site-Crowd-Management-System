@@ -25,6 +25,7 @@ import SiteCategory from '@/components/site/SiteCategory';
 import SiteImage from '@/components/site/SiteImage';
 import CrowdBadge from '@/components/crowd/CrowdBadge';
 import CrowdGauge from '@/components/crowd/CrowdGauge';
+import T from '@/components/ui/T';
 import {
   HERITAGE_SITES,
   getSiteBySlug,
@@ -379,7 +380,7 @@ export default async function SiteDetailPage({ params }) {
                   className="w-full justify-center"
                   rightIcon={Calendar}
                 >
-                  Book Time-Slotted Pass
+                  <T k="site.bookTicket" fallback="Book Entry Pass" />
                 </Button>
                 <p className="text-[10px] text-center text-heritage-charcoal-400 mt-2 font-mono">
                   Guaranteed slot entry • Anti-overbooking protection

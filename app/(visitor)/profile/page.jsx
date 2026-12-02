@@ -23,10 +23,12 @@ import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function ProfilePage() {
   const router = useRouter();
   const { user, loading, updateProfile, changePassword } = useAuth();
+  const { t } = useLanguage();
 
   // Profile fields state
   const [profileData, setProfileData] = useState({
@@ -168,14 +170,14 @@ export default function ProfilePage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-heritage-charcoal-600 hover:text-heritage-green transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Visitor Dashboard</span>
+            <span>{t('profile.backToDashboard', 'Back to Visitor Dashboard')}</span>
           </Link>
         </div>
 
         {/* Page Header */}
         <div className="mb-10">
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-heritage-charcoal">
-            Account & Security Settings
+            {t('profile.title', 'Account & Security Settings')}
           </h1>
           <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans mt-2">
             Manage your personal contact details, verified nationality tier, and authentication credentials.
@@ -191,7 +193,7 @@ export default function ProfilePage() {
               </div>
               <div>
                 <h2 className="font-serif text-xl font-bold text-heritage-charcoal">
-                  Personal Information
+                  {t('profile.personalInfo', 'Personal Information')}
                 </h2>
                 <p className="text-xs text-heritage-charcoal-500 font-sans">
                   Used for ticket issuance and monument visitor identity verification.
@@ -298,7 +300,7 @@ export default function ProfilePage() {
                   disabled={profileLoading}
                   leftIcon={Save}
                 >
-                  {profileLoading ? 'Saving...' : 'Save Profile Changes'}
+                  {profileLoading ? 'Saving...' : t('profile.saveChanges', 'Save Profile Changes')}
                 </Button>
               </div>
             </form>

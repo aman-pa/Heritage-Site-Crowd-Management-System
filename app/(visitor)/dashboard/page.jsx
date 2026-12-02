@@ -30,10 +30,12 @@ import Modal from '@/components/ui/Modal';
 import SiteImage from '@/components/site/SiteImage';
 import { getSiteBySlug } from '@/constants/heritageSites';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function VisitorDashboard() {
   const router = useRouter();
   const { user, loading: authLoading, logout } = useAuth();
+  const { t } = useLanguage();
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [bookingError, setBookingError] = useState('');
@@ -271,20 +273,23 @@ export default function VisitorDashboard() {
               </div>
 
               <h1 className="font-serif text-2xl sm:text-4xl font-bold text-heritage-charcoal">
-                Namaste, {user?.name || 'Visitor'}
+                {t('dashboard.greeting', 'Namaste')}, {user?.name || 'Visitor'}
               </h1>
               <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans max-w-xl">
-                Welcome to your personal ANVAYA portal. Monitor real-time monument crowd densities, plan historical itineraries, and manage entry passes.
+                {t(
+                  'dashboard.welcome',
+                  'Welcome to your personal ANVAYA portal. Monitor real-time monument crowd densities, plan historical itineraries, and manage entry passes.'
+                )}
               </p>
             </div>
 
             {/* Quick Actions */}
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <Button href="/profile" variant="outline" size="sm" leftIcon={User}>
-                Account Settings
+                {t('dashboard.accountSettings', 'Account Settings')}
               </Button>
               <Button variant="secondary" size="sm" onClick={logout} leftIcon={LogOut}>
-                Sign Out
+                {t('nav.signOut', 'Sign Out')}
               </Button>
             </div>
           </div>
@@ -399,7 +404,7 @@ export default function VisitorDashboard() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-heritage-sandstone/20">
             <div>
               <h2 className="font-serif text-xl sm:text-2xl font-bold text-heritage-charcoal">
-                Ticket Reservations & Passes
+                {t('dashboard.reservationsTitle', 'Ticket Reservations & Passes')}
               </h2>
               <p className="text-xs text-heritage-charcoal-500 mt-1 font-sans">
                 Active time-slots, digital gate passes, and historical visit records.
@@ -417,7 +422,7 @@ export default function VisitorDashboard() {
                 Refresh
               </Button>
               <Button href="/explore" variant="primary" size="sm" leftIcon={Ticket}>
-                Book New Pass
+                {t('dashboard.bookNewPass', 'Book New Pass')}
               </Button>
             </div>
           </div>
@@ -433,7 +438,7 @@ export default function VisitorDashboard() {
                   : 'text-heritage-charcoal-500 hover:text-heritage-charcoal'
               }`}
             >
-              <span>Active & Upcoming Visits</span>
+              <span>{t('dashboard.tabUpcoming', 'Active & Upcoming Visits')}</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                   activeTab === 'upcoming'
@@ -454,7 +459,7 @@ export default function VisitorDashboard() {
                   : 'text-heritage-charcoal-500 hover:text-heritage-charcoal'
               }`}
             >
-              <span>Past & Cancelled Passes</span>
+              <span>{t('dashboard.tabPast', 'Past & Cancelled Passes')}</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                   activeTab === 'past'
@@ -475,7 +480,7 @@ export default function VisitorDashboard() {
                   : 'text-heritage-charcoal-500 hover:text-heritage-charcoal'
               }`}
             >
-              <span>Refund Requests</span>
+              <span>{t('dashboard.tabRefunds', 'Refund Requests')}</span>
               <span
                 className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                   activeTab === 'refunds'
@@ -558,10 +563,14 @@ export default function VisitorDashboard() {
                       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                         {/* Left: Monument Thumbnail & Details */}
                         <div className="flex items-start sm:items-center gap-4">
-                          {(liveSitesMap[b.siteSlug] || getSiteBySlug(b.siteSlug)?.image) && (
+                          {(liveSitesMap[b.siteSlug || b.heritageSite] ||
+                            getSiteBySlug(b.siteSlug || b.heritageSite)?.image) && (
                             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden shrink-0 border border-heritage-sandstone/30 shadow-xs hidden sm:block">
                               <SiteImage
-                                src={liveSitesMap[b.siteSlug] || getSiteBySlug(b.siteSlug)?.image}
+                                src={
+                                  liveSitesMap[b.siteSlug || b.heritageSite] ||
+                                  getSiteBySlug(b.siteSlug || b.heritageSite)?.image
+                                }
                                 alt={b.siteName}
                                 aspectRatio="aspect-square"
                               />

@@ -4,6 +4,9 @@ import Logo from '@/components/brand/Logo';
 import BrandName from '@/components/brand/BrandName';
 import BrandTagline from '@/components/brand/BrandTagline';
 import Container from '@/components/ui/Container';
+import LanguageToggle from '@/components/navigation/LanguageToggle';
+import ThemeToggle from '@/components/ui/ThemeToggle';
+import T from '@/components/ui/T';
 
 /**
  * ANVAYA Dedicated Authentication Layout
@@ -14,7 +17,7 @@ export default function AuthLayout({ children }) {
     <div className="min-h-screen bg-heritage-ivory flex flex-col justify-between selection:bg-heritage-sandstone/30 selection:text-heritage-green">
       {/* Top Header */}
       <header className="py-6 border-b border-heritage-sandstone/20 bg-white/70 backdrop-blur-sm">
-        <Container size="xl" className="flex items-center justify-between">
+        <Container size="xl" className="flex items-center justify-between gap-3">
           <Link
             href="/"
             className="flex items-center gap-3 focus:outline-none focus:ring-2 focus:ring-heritage-sandstone rounded-lg p-1 -ml-1 select-none"
@@ -27,13 +30,17 @@ export default function AuthLayout({ children }) {
             </div>
           </Link>
 
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-heritage-charcoal-600 hover:text-heritage-green transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Portal</span>
-          </Link>
+          <div className="flex items-center gap-2.5">
+            <LanguageToggle compact />
+            <ThemeToggle />
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-heritage-charcoal-600 hover:text-heritage-green transition-colors ml-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline"><T k="auth.backToPortal" fallback="Back to Portal" /></span>
+            </Link>
+          </div>
         </Container>
       </header>
 

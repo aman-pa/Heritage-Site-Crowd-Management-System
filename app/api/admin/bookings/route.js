@@ -40,7 +40,7 @@ export async function GET(request) {
     }
 
     if (siteSlug && siteSlug !== 'all') {
-      query.siteSlug = siteSlug;
+      query.heritageSite = siteSlug;
     }
 
     if (bookingStatus && bookingStatus !== 'all') {
@@ -48,7 +48,7 @@ export async function GET(request) {
     }
 
     if (paymentStatus && paymentStatus !== 'all') {
-      query.paymentStatus = paymentStatus;
+      query.paymentStatus = paymentStatus === 'paid' ? { $in: ['paid', 'completed'] } : paymentStatus;
     }
 
     if (visitDate) {
@@ -66,7 +66,7 @@ export async function GET(request) {
         .skip(skip)
         .limit(limit)
         .select(
-          'bookingReference siteSlug siteName siteLocation visitDate timeSlot totalTickets totalAmount bookingStatus paymentStatus visitorDetails createdAt cancellation'
+          'bookingReference heritageSite siteName siteLocation visitDate timeSlot totalTickets totalAmount bookingStatus paymentStatus visitorDetails createdAt cancellation'
         ),
       Booking.countDocuments(query),
     ]);
@@ -74,7 +74,8 @@ export async function GET(request) {
     const formattedBookings = bookings.map((b) => ({
       id: b._id.toString(),
       bookingReference: b.bookingReference,
-      siteSlug: b.siteSlug,
+      siteSlug: b.heritageSite,
+      heritageSite: b.heritageSite,
       siteName: b.siteName,
       siteLocation: b.siteLocation,
       visitDate: b.visitDate,

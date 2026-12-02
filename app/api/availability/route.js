@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import connectToDatabase from '@/lib/mongodb';
 import { getOrInitializeSlotsForDate } from '@/lib/slots';
 import { getSiteBySlug } from '@/constants/heritageSites';
+import { getLiveSiteBySlug } from '@/lib/sites';
 import { availabilityQuerySchema } from '@/lib/validations/booking';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +30,7 @@ export async function GET(request) {
     }
 
     const { site: validatedSite, date: validatedDate } = validation.data;
-    const monument = getSiteBySlug(validatedSite);
+    const monument = getSiteBySlug(validatedSite) || (await getLiveSiteBySlug(validatedSite));
     if (!monument) {
       return NextResponse.json(
         { success: false, message: `Destination "${validatedSite}" not recognized.` },

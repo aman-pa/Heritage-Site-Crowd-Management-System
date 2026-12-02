@@ -52,7 +52,7 @@ export async function GET(request) {
       Booking.countDocuments({ bookingStatus: 'pending' }),
       Booking.countDocuments({ bookingStatus: 'cancelled' }),
       Booking.aggregate([
-        { $match: { paymentStatus: 'paid' } },
+        { $match: { paymentStatus: { $in: ['paid', 'completed'] } } },
         { $group: { _id: null, total: { $sum: '$totalAmount' } } },
       ]),
       Booking.countDocuments({ visitDate: todayStr }),
@@ -82,7 +82,9 @@ export async function GET(request) {
             $sum: { $cond: [{ $eq: ['$bookingStatus', 'cancelled'] }, 1, 0] },
           },
           revenue: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $sum: {
+              $cond: [{ $in: ['$paymentStatus', ['paid', 'completed']] }, '$totalAmount', 0],
+            },
           },
         },
       },
@@ -101,11 +103,13 @@ export async function GET(request) {
     const siteAgg = await Booking.aggregate([
       {
         $group: {
-          _id: '$siteSlug',
+          _id: '$heritageSite',
           siteName: { $first: '$siteName' },
           count: { $sum: 1 },
           revenue: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $sum: {
+              $cond: [{ $in: ['$paymentStatus', ['paid', 'completed']] }, '$totalAmount', 0],
+            },
           },
           visitors: { $sum: '$totalTickets' },
         },

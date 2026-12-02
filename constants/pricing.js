@@ -372,7 +372,10 @@ export function calculateBookingTotal(siteSlug, requestedTickets, options = {}) 
   }
 
   const catalogEntry = getCatalogEntryForSite(siteSlug);
-  const siteTariffs = getSitePricing(siteSlug);
+  const customTariffs = options.customTariffs || null;
+  const siteTariffs = catalogEntry
+    ? getSitePricing(siteSlug)
+    : customTariffs || getSitePricing(siteSlug);
   const itemizedTickets = [];
   let totalTickets = 0;
   let totalAmount = 0;

@@ -32,7 +32,7 @@ export async function GET(request, { params }) {
 
     const bookings = await Booking.find({ user: user._id })
       .sort({ createdAt: -1 })
-      .select('bookingReference siteSlug siteName visitDate totalTickets totalAmount bookingStatus paymentStatus createdAt');
+      .select('bookingReference heritageSite siteName visitDate totalTickets totalAmount bookingStatus paymentStatus createdAt');
 
     return NextResponse.json({
       success: true,

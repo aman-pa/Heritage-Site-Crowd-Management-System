@@ -12,11 +12,14 @@ import {
   User,
 } from 'lucide-react';
 import NavigationLinks from './NavigationLinks';
+import LanguageToggle from './LanguageToggle';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import Logo from '@/components/brand/Logo';
 import BrandName from '@/components/brand/BrandName';
 import BrandTagline from '@/components/brand/BrandTagline';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 /**
  * ANVAYA Accessible Mobile Navigation Drawer
@@ -25,6 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 export default function MobileMenu({ isOpen, onClose }) {
   const menuRef = useRef(null);
   const { user, isAuthenticated, logout } = useAuth();
+  const { t } = useLanguage();
   const isAdmin = user?.role === 'admin';
 
   // Close on ESC key press
@@ -134,11 +138,19 @@ export default function MobileMenu({ isOpen, onClose }) {
         )}
 
         {/* Drawer Navigation Links */}
-        <div className="p-6 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-heritage-charcoal-400 mb-3 px-2">
-            Navigation
-          </p>
-          <NavigationLinks orientation="vertical" onLinkClick={onClose} />
+        <div className="p-6 flex-1 space-y-5">
+          {!isAdmin && (
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-heritage-sandstone/20">
+              <LanguageToggle />
+              <ThemeToggle showLabel />
+            </div>
+          )}
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-widest text-heritage-charcoal-400 mb-3 px-2">
+              Navigation
+            </p>
+            <NavigationLinks orientation="vertical" onLinkClick={onClose} />
+          </div>
         </div>
 
         {/* Drawer Action Buttons Footer */}
@@ -151,7 +163,7 @@ export default function MobileMenu({ isOpen, onClose }) {
             onClick={onClose}
             rightIcon={ArrowRight}
           >
-            Explore Monuments
+            {t('home.exploreCta', 'Explore Destinations')}
           </Button>
 
           {isAuthenticated ? (

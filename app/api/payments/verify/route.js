@@ -189,36 +189,76 @@ export async function GET(request) {
       latestPayment?.payment_status || orderStatus
     );
 
-    // Update payment metadata on booking
-    booking.payment.orderStatus = orderStatus;
-    booking.paymentStatus = normalizedStatus;
+    const paymentFields = {
+      'payment.orderStatus': orderStatus,
+    };
 
     if (latestPayment) {
-      booking.payment.cfPaymentId = latestPayment.cf_payment_id;
-      booking.payment.paymentStatus = latestPayment.payment_status;
-      booking.payment.paymentMethod = latestPayment.payment_group;
-      booking.payment.paymentAmount = latestPayment.payment_amount;
-      booking.payment.paymentTime = latestPayment.payment_time 
-        ? new Date(latestPayment.payment_time) 
+      paymentFields['payment.cfPaymentId'] = latestPayment.cf_payment_id;
+      paymentFields['payment.paymentStatus'] = latestPayment.payment_status;
+      paymentFields['payment.paymentMethod'] = latestPayment.payment_group;
+      paymentFields['payment.paymentAmount'] = latestPayment.payment_amount;
+      paymentFields['payment.paymentTime'] = latestPayment.payment_time
+        ? new Date(latestPayment.payment_time)
         : new Date();
-      booking.payment.bankReference = latestPayment.bank_reference;
-      booking.payment.paymentMessage = latestPayment.payment_message;
+      paymentFields['payment.bankReference'] = latestPayment.bank_reference;
+      paymentFields['payment.paymentMessage'] = latestPayment.payment_message;
     }
 
-    // 10. Handle Successful Payment
+    // 10. Handle Successful Payment (atomically guard against concurrent cancellation)
     if (paymentSuccess) {
-      booking.bookingStatus = 'confirmed';
-      booking.paymentStatus = 'completed';
-      booking.paymentMethod = 'cashfree';
-      booking.payment.paidAt = new Date();
+      const confirmedBooking = await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          bookingStatus: { $in: ['pending', 'failed'] },
+        },
+        {
+          $set: {
+            ...paymentFields,
+            bookingStatus: 'confirmed',
+            paymentStatus: 'completed',
+            paymentMethod: 'cashfree',
+            'payment.paidAt': new Date(),
+          },
+        },
+        { new: true }
+      );
 
-      await booking.save();
+      if (!confirmedBooking) {
+        const currentBooking = await Booking.findById(booking._id);
+        if (currentBooking?.bookingStatus === 'cancelled') {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'BOOKING_CANCELLED',
+              message: 'This reservation was cancelled and cannot be confirmed.',
+            },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json(
+          {
+            success: true,
+            message: 'Payment already verified and confirmed.',
+            data: {
+              bookingReference: booking.bookingReference,
+              paymentStatus: 'completed',
+              bookingStatus: 'confirmed',
+              alreadyVerified: true,
+              hasQrTicket: Boolean(currentBooking?.qrCodeDataUrl),
+              ticketCode: currentBooking?.ticketCode,
+              ticketUrl: `/tickets/${booking.bookingReference}`,
+            },
+          },
+          { status: 200 }
+        );
+      }
 
       // Issue digital QR ticket pass
-      let qrCodeDataUrl = booking.qrCodeDataUrl;
-      let ticketCode = booking.ticketCode;
+      let qrCodeDataUrl = confirmedBooking.qrCodeDataUrl;
+      let ticketCode = confirmedBooking.ticketCode;
       try {
-        const qrRes = await ensureBookingQRCode(booking._id.toString());
+        const qrRes = await ensureBookingQRCode(confirmedBooking._id.toString());
         if (qrRes.success) {
           qrCodeDataUrl = qrRes.booking.qrCodeDataUrl;
           ticketCode = qrRes.booking.ticketCode;
@@ -227,23 +267,23 @@ export async function GET(request) {
         console.error('QR ticket generation error during verification:', qrError.message);
       }
 
-      console.log(`✅ Payment verified & confirmed for ${booking.bookingReference}`);
+      console.log(`✅ Payment verified & confirmed for ${confirmedBooking.bookingReference}`);
 
       return NextResponse.json(
         {
           success: true,
           message: 'Payment verified successfully. Your booking reservation is confirmed!',
           data: {
-            bookingReference: booking.bookingReference,
+            bookingReference: confirmedBooking.bookingReference,
             paymentStatus: 'completed',
             bookingStatus: 'confirmed',
-            paymentMethod: booking.payment.paymentMethod || 'cashfree',
-            paymentAmount: booking.totalAmount,
-            paymentTime: booking.payment.paymentTime,
-            cfPaymentId: booking.payment.cfPaymentId,
+            paymentMethod: confirmedBooking.payment?.paymentMethod || 'cashfree',
+            paymentAmount: confirmedBooking.totalAmount,
+            paymentTime: confirmedBooking.payment?.paymentTime,
+            cfPaymentId: confirmedBooking.payment?.cfPaymentId,
             hasQrTicket: Boolean(qrCodeDataUrl),
             ticketCode: ticketCode,
-            ticketUrl: `/tickets/${booking.bookingReference}`
+            ticketUrl: `/tickets/${confirmedBooking.bookingReference}`
           }
         },
         { status: 200 }
@@ -252,10 +292,21 @@ export async function GET(request) {
 
     // 11. Handle Failed / Cancelled / Expired Payments
     if (normalizedStatus === 'failed' || normalizedStatus === 'cancelled' || normalizedStatus === 'expired') {
-      booking.bookingStatus = 'failed';
-      booking.payment.failureReason = latestPayment?.payment_message || `Payment ${normalizedStatus}`;
-      
-      await booking.save();
+      const failureReason = latestPayment?.payment_message || `Payment ${normalizedStatus}`;
+      await Booking.findOneAndUpdate(
+        {
+          _id: booking._id,
+          bookingStatus: { $in: ['pending', 'failed'] },
+        },
+        {
+          $set: {
+            ...paymentFields,
+            paymentStatus: normalizedStatus,
+            bookingStatus: 'failed',
+            'payment.failureReason': failureReason,
+          },
+        }
+      );
 
       console.log(`❌ Payment ${normalizedStatus} for ${booking.bookingReference}`);
 
@@ -267,7 +318,7 @@ export async function GET(request) {
             bookingReference: booking.bookingReference,
             paymentStatus: normalizedStatus,
             bookingStatus: 'failed',
-            failureReason: booking.payment.failureReason
+            failureReason
           }
         },
         { status: 200 }
@@ -275,7 +326,10 @@ export async function GET(request) {
     }
 
     // 12. Payment still Pending
-    await booking.save();
+    await Booking.findOneAndUpdate(
+      { _id: booking._id, bookingStatus: { $in: ['pending', 'failed'] } },
+      { $set: { ...paymentFields, paymentStatus: normalizedStatus } }
+    );
 
     return NextResponse.json(
       {

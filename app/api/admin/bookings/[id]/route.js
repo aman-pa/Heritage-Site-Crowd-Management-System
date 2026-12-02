@@ -34,7 +34,16 @@ export async function GET(request, { params }) {
     }
 
     // Lazy QR generation for confirmed passes if missing
-    await ensureBookingQRCode(booking);
+    let qrCodeDataUrl = booking.qrCodeDataUrl;
+    let ticketCode = booking.ticketCode;
+    const isPaid = booking.paymentStatus === 'paid' || booking.paymentStatus === 'completed';
+    if (booking.bookingStatus === 'confirmed' && isPaid && (!qrCodeDataUrl || !ticketCode)) {
+      const qrRes = await ensureBookingQRCode(booking._id.toString());
+      if (qrRes.success && qrRes.booking) {
+        qrCodeDataUrl = qrRes.booking.qrCodeDataUrl;
+        ticketCode = qrRes.booking.ticketCode;
+      }
+    }
 
     return NextResponse.json({
       success: true,
@@ -42,8 +51,9 @@ export async function GET(request, { params }) {
         booking: {
           id: booking._id.toString(),
           bookingReference: booking.bookingReference,
-          ticketCode: booking.ticketCode,
-          siteSlug: booking.siteSlug,
+          ticketCode,
+          siteSlug: booking.heritageSite,
+          heritageSite: booking.heritageSite,
           siteName: booking.siteName,
           siteLocation: booking.siteLocation,
           visitDate: booking.visitDate,
@@ -55,9 +65,9 @@ export async function GET(request, { params }) {
           bookingStatus: booking.bookingStatus,
           paymentStatus: booking.paymentStatus,
           paymentMethod: booking.paymentMethod,
-          paidAt: booking.paidAt,
+          paidAt: booking.payment?.paidAt || booking.paidAt || null,
           visitorDetails: booking.visitorDetails,
-          qrCodeDataUrl: booking.qrCodeDataUrl,
+          qrCodeDataUrl,
           cancellation: booking.cancellation,
           idempotencyKey: booking.idempotencyKey,
           createdAt: booking.createdAt,

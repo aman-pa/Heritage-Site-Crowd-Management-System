@@ -37,8 +37,8 @@ export async function GET(request, { params }) {
     }
 
     const [totalBookings, confirmedBookings, activeSlots] = await Promise.all([
-      Booking.countDocuments({ siteSlug: site.slug }),
-      Booking.countDocuments({ siteSlug: site.slug, bookingStatus: 'confirmed' }),
+      Booking.countDocuments({ heritageSite: site.slug }),
+      Booking.countDocuments({ heritageSite: site.slug, bookingStatus: 'confirmed' }),
       TimeSlot.countDocuments({ heritageSite: site.slug, isActive: true }),
     ]);
 
@@ -228,7 +228,7 @@ export async function DELETE(request, { params }) {
     }
 
     // Check dependent bookings
-    const dependentBookingsCount = await Booking.countDocuments({ siteSlug: site.slug });
+    const dependentBookingsCount = await Booking.countDocuments({ heritageSite: site.slug });
     if (dependentBookingsCount > 0) {
       return NextResponse.json(
         {

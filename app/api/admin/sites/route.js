@@ -62,7 +62,7 @@ export async function GET(request) {
     const enrichedSites = await Promise.all(
       sites.map(async (site) => {
         const [bookingCount, slotCount] = await Promise.all([
-          Booking.countDocuments({ siteSlug: site.slug }),
+          Booking.countDocuments({ heritageSite: site.slug }),
           TimeSlot.countDocuments({ heritageSite: site.slug }),
         ]);
 

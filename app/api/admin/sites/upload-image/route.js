@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 /**
  * POST /api/admin/sites/upload-image
  * Authenticated Administrator endpoint to securely upload destination photographs.
- * Validates file magic bytes (JPEG/PNG/WebP), size (<= 5MB), and safe file storage.
+ * Validates file magic bytes (JPEG/PNG/WebP), size (<= 10MB), and safe file storage.
  */
 export async function POST(request) {
   const auth = await requireAdmin(request);

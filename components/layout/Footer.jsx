@@ -3,6 +3,7 @@ import { Landmark, Compass, ShieldCheck, Sparkles, Mail, MapPin, Twitter, Instag
 import Logo from '@/components/brand/Logo';
 import BrandName from '@/components/brand/BrandName';
 import BrandTagline from '@/components/brand/BrandTagline';
+import T from '@/components/ui/T';
 
 /**
  * ANVAYA Comprehensive Platform Footer
@@ -18,7 +19,7 @@ export default function Footer() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
           <div className="flex items-center gap-2 text-heritage-gold-300">
             <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Preserving Indian Heritage through Smart Visitor Flow Management</span>
+            <span><T k="footer.banner" fallback="Preserving Indian Heritage through Smart Visitor Flow Management" /></span>
           </div>
           <span className="font-mono text-[11px] text-heritage-sandstone-400">
             National Heritage Portal • Smart Visitor Governance
@@ -58,32 +59,32 @@ export default function Footer() {
           {/* Column 2: Quick Navigation */}
           <div>
             <h4 className="font-serif text-sm font-bold text-white uppercase tracking-wider mb-4 pb-2 border-b border-heritage-sandstone/15">
-              Platform Navigation
+              <T k="footer.navHeading" fallback="Platform Navigation" />
             </h4>
             <ul className="space-y-2 text-xs">
               <li>
                 <Link href="/" className="hover:text-heritage-gold transition-colors block py-0.5">
-                  Home Portal
+                  <T k="nav.home" fallback="Home" />
                 </Link>
               </li>
               <li>
                 <Link href="/explore" className="hover:text-heritage-gold transition-colors block py-0.5">
-                  Explore Destinations
+                  <T k="nav.explore" fallback="Explore Destinations" />
                 </Link>
               </li>
               <li>
                 <Link href="/crowd-status" className="hover:text-heritage-gold transition-colors block py-0.5">
-                  Live Crowd Telemetry
+                  <T k="nav.crowdStatus" fallback="Live Crowd Telemetry" />
                 </Link>
               </li>
               <li>
                 <Link href="/about" className="hover:text-heritage-gold transition-colors block py-0.5">
-                  About & Conservation Mission
+                  <T k="nav.about" fallback="About & Conservation Mission" />
                 </Link>
               </li>
               <li>
                 <Link href="/login" className="hover:text-heritage-gold transition-colors block py-0.5">
-                  Visitor & Staff Sign In
+                  <T k="nav.signIn" fallback="Visitor & Staff Sign In" />
                 </Link>
               </li>
             </ul>
@@ -92,7 +93,7 @@ export default function Footer() {
           {/* Column 3: Featured Destinations */}
           <div>
             <h4 className="font-serif text-sm font-bold text-white uppercase tracking-wider mb-4 pb-2 border-b border-heritage-sandstone/15">
-              Pilot Destinations
+              <T k="footer.destHeading" fallback="Pilot Destinations" />
             </h4>
             <ul className="space-y-2 text-xs">
               <li>

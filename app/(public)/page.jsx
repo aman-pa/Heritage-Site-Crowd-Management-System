@@ -25,9 +25,11 @@ import SiteCard from '@/components/site/SiteCard';
 import CrowdBadge from '@/components/crowd/CrowdBadge';
 import CrowdGauge from '@/components/crowd/CrowdGauge';
 import { HERITAGE_SITES } from '@/constants/heritageSites';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function HomePage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [sites, setSites] = useState(HERITAGE_SITES);
 
@@ -89,15 +91,18 @@ export default function HomePage() {
             {/* Pill Eyebrow */}
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-heritage-gold/15 text-heritage-gold-300 border border-heritage-gold/25 mb-5 backdrop-blur-sm">
               <Sparkles className="w-3.5 h-3.5 text-heritage-gold" />
-              <span>Smart Tourism & Monument Preservation</span>
+              <span>{t('home.eyebrow', 'Smart Tourism & Monument Preservation')}</span>
             </div>
 
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight">
-              Experience India's Heritage with Intelligent Crowd Management
+              {t('home.heroTitle', "Experience India's Heritage with Intelligent Crowd Management")}
             </h1>
 
             <p className="mt-5 text-base sm:text-lg text-heritage-sandstone-200 leading-relaxed font-sans max-w-2xl">
-              ANVAYA connects visitors with India's timeless monuments through real-time crowd insights, time-slotted bookings, and conservation-focused capacity management.
+              {t(
+                'home.heroSubtitle',
+                "ANVAYA connects visitors with India's timeless monuments through real-time crowd insights, time-slotted bookings, and conservation-focused capacity management."
+              )}
             </p>
 
             {/* Quick Hero Search Input */}
@@ -106,13 +111,13 @@ export default function HomePage() {
                 <Search className="w-5 h-5 text-heritage-charcoal-400 ml-3 shrink-0" aria-hidden="true" />
                 <input
                   type="text"
-                  placeholder="Search monuments (Taj Mahal, Red Fort, Hampi...)"
+                  placeholder={t('home.searchPlaceholder', 'Search monuments (Taj Mahal, Red Fort, Hampi...)')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full px-3 py-2.5 text-sm text-heritage-charcoal placeholder-heritage-charcoal-400 bg-transparent focus:outline-none font-sans"
                 />
                 <Button type="submit" variant="primary" size="md" className="shrink-0">
-                  Search
+                  {t('home.searchBtn', 'Search')}
                 </Button>
               </div>
             </form>
@@ -120,10 +125,10 @@ export default function HomePage() {
             {/* Primary Action Buttons */}
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Button href="/explore" variant="gold" size="lg" rightIcon={ArrowRight}>
-                Explore Destinations
+                {t('home.exploreCta', 'Explore Destinations')}
               </Button>
               <Button href="/crowd-status" variant="outline" size="lg" className="text-white border-white/40 hover:bg-white/10 hover:border-white/60">
-                View Crowd Status
+                {t('home.crowdCta', 'View Crowd Status')}
               </Button>
             </div>
 
@@ -131,19 +136,19 @@ export default function HomePage() {
             <div className="mt-10 pt-7 border-t border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-6 text-xs font-sans text-heritage-sandstone-300">
               <div>
                 <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">{totalDestinations}</span>
-                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">Monuments</span>
+                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">{t('home.statMonuments', 'Monuments')}</span>
               </div>
               <div>
                 <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">3</span>
-                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">Crowd Levels</span>
+                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">{t('home.statCrowdLevels', 'Crowd Levels')}</span>
               </div>
               <div>
                 <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">100%</span>
-                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">Capacity Control</span>
+                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">{t('home.statCapacity', 'Capacity Control')}</span>
               </div>
               <div>
                 <span className="block font-serif text-2xl sm:text-3xl font-bold text-white">UNESCO</span>
-                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">World Heritage</span>
+                <span className="text-xs text-heritage-sandstone-400 mt-0.5 block">{t('home.statHeritage', 'World Heritage')}</span>
               </div>
             </div>
           </div>

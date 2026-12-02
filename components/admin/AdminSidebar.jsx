@@ -1,7 +1,8 @@
 'use client';
 
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   LayoutDashboard,
   Landmark,
@@ -37,20 +38,29 @@ export const ADMIN_NAV_SECTIONS = [
     title: 'Access & Governance',
     items: [
       { href: '/admin/users', label: 'Registered Visitors', icon: Users, exact: true },
-      { href: '/admin/users?role=staff', label: 'Staff Accounts', icon: UserCheck },
+      { href: '/admin/users?role=staff', label: 'Staff Accounts', icon: UserCheck, roleQuery: 'staff' },
       { href: '/admin/reports', label: 'Financial Reports', icon: BarChart3 },
       { href: '/admin/settings', label: 'Audit Logs & Settings', icon: Settings },
     ],
   },
 ];
 
-export default function AdminSidebar({ isOpen, onClose }) {
+function AdminSidebarContent({ isOpen, onClose }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { logout } = useAuth();
+  const activeRoleParam = searchParams.get('role');
 
   const isLinkActive = (item) => {
+    const baseHref = item.href.split('?')[0];
+    if (item.roleQuery) {
+      return pathname === baseHref && activeRoleParam === item.roleQuery;
+    }
+    if (item.href === '/admin/users') {
+      return pathname === '/admin/users' && activeRoleParam !== 'staff';
+    }
     if (item.exact) return pathname === item.href;
-    return pathname.startsWith(item.href.split('?')[0]);
+    return pathname.startsWith(baseHref);
   };
 
   return (
@@ -154,5 +164,13 @@ export default function AdminSidebar({ isOpen, onClose }) {
         </div>
       </aside>
     </>
+  );
+}
+
+export default function AdminSidebar({ isOpen, onClose }) {
+  return (
+    <Suspense fallback={null}>
+      <AdminSidebarContent isOpen={isOpen} onClose={onClose} />
+    </Suspense>
   );
 }

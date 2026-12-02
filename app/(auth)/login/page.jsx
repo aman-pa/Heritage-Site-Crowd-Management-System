@@ -7,11 +7,13 @@ import { LogIn, Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const explicitRedirect = searchParams.get('redirect');
+  const { t } = useLanguage();
 
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -54,10 +56,10 @@ function LoginForm() {
           <LogIn className="w-6 h-6" />
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl font-bold text-heritage-charcoal tracking-tight">
-          Welcome Back
+          {t('auth.welcomeBack', 'Welcome Back')}
         </h1>
         <p className="text-sm text-heritage-charcoal-500 mt-2 font-sans">
-          Sign in to access your dashboard and manage reservations
+          {t('auth.signInSubtitle', 'Sign in to access your dashboard and manage reservations')}
         </p>
       </div>
 

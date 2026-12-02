@@ -40,11 +40,14 @@ export default function DigitalTicketPage({ params }) {
         const data = await res.json();
         if (res.ok && data.success) {
           const bookingData = data.data.booking;
-          
-          // Check if payment is completed
-          if (!['completed', 'paid'].includes(bookingData.paymentStatus) || bookingData.bookingStatus !== 'confirmed') {
+          const isPaid = ['completed', 'paid'].includes(bookingData.paymentStatus);
+
+          // Allow viewing confirmed passes OR cancelled (voided) passes; block unpaid/pending passes
+          if (bookingData.bookingStatus === 'cancelled') {
+            setBooking(bookingData);
+          } else if (!isPaid || bookingData.bookingStatus !== 'confirmed') {
             setError('Ticket not available. Payment must be completed before accessing your digital ticket.');
-            setBooking(bookingData); // Still set booking for reference info
+            setBooking(bookingData);
           } else if (!bookingData.qrCodeDataUrl || !bookingData.ticketCode) {
             setError('QR ticket is being generated. Please refresh in a moment.');
             setBooking(bookingData);

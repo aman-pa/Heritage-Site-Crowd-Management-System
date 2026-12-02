@@ -34,19 +34,22 @@ import {
   getCatalogEntryForSite,
 } from '@/constants/pricing';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function BookingWizardPage({ params }) {
   const router = useRouter();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
 
   const slug = params.slug;
   const staticSite = useMemo(() => getSiteBySlug(slug), [slug]);
   const [liveSite, setLiveSite] = useState(staticSite);
+  const [siteLoading, setSiteLoading] = useState(!staticSite);
   const currentSite = liveSite || staticSite;
   const pricingCatalog = useMemo(() => getCatalogEntryForSite(slug), [slug]);
   const isTajMahal = currentSite?.slug === 'taj-mahal' || currentSite?.slug === 'taj';
 
-  // Load live site data from MongoDB if updated by admin
+  // Load live site data from MongoDB if updated or newly created by admin
   useEffect(() => {
     async function loadLiveSite() {
       try {
@@ -55,7 +58,10 @@ export default function BookingWizardPage({ params }) {
         if (res.ok && data.success && data.data?.site) {
           setLiveSite(data.data.site);
         }
-      } catch {}
+      } catch {
+      } finally {
+        setSiteLoading(false);
+      }
     }
     if (slug) loadLiveSite();
   }, [slug]);
@@ -284,6 +290,15 @@ export default function BookingWizardPage({ params }) {
     }
   };
 
+  if (siteLoading && !currentSite) {
+    return (
+      <Container size="lg" className="py-20 space-y-6">
+        <Skeleton variant="title" className="w-64 h-8" />
+        <Skeleton variant="card" className="h-72" />
+      </Container>
+    );
+  }
+
   if (!currentSite) {
     return (
       <Container size="lg" className="py-20 text-center">
@@ -331,7 +346,7 @@ export default function BookingWizardPage({ params }) {
               </span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-bold text-heritage-charcoal">
-              Book Tickets for {currentSite.name}
+              {t('booking.title', 'Reserve Timed Entry Pass')} — {currentSite.name}
             </h1>
             <p className="text-xs text-heritage-charcoal-500 font-sans">
               Dynamic capacity controls model staggered tourist flow. Select your intended visit date and entrance slot below.
@@ -389,7 +404,7 @@ export default function BookingWizardPage({ params }) {
                   </div>
                   <div>
                     <h2 className="font-serif text-lg font-bold text-heritage-charcoal">
-                      Select Visit Date & Entry Window
+                      {t('booking.selectDate', 'Select Visit Date')} &amp; {t('booking.selectSlot', 'Select Entry Time Window')}
                     </h2>
                     <p className="text-xs text-heritage-charcoal-400 font-sans">
                       Advance booking available up to 30 calendar days ahead.
@@ -745,7 +760,7 @@ export default function BookingWizardPage({ params }) {
                 <div className="pt-4 border-t-2 border-heritage-sandstone/20 flex items-center justify-between">
                   <div>
                     <span className="text-xs text-heritage-charcoal-500 font-sans block">Total Payable</span>
-                    <span className="text-[10px] text-heritage-charcoal-400 font-sans">Payment via Razorpay</span>
+                    <span className="text-[10px] text-heritage-charcoal-400 font-sans">Payment via Cashfree</span>
                   </div>
                   <div className="text-right">
                     <span className="font-mono text-2xl font-bold text-heritage-green">
@@ -785,7 +800,7 @@ export default function BookingWizardPage({ params }) {
                     className="w-full justify-center"
                     rightIcon={ArrowRight}
                   >
-                    Proceed to Payment (₹{pricing.totalAmount})
+                    {t('booking.proceed', 'Proceed to Checkout')} (₹{pricing.totalAmount})
                   </Button>
                   <p className="text-[10px] text-heritage-charcoal-400 text-center mt-2 font-sans">
                     You will be taken to the secure payment step to complete your booking.

@@ -7,20 +7,24 @@ import BrandName from '@/components/brand/BrandName';
 import BrandTagline from '@/components/brand/BrandTagline';
 import DesktopNavigation from './DesktopNavigation';
 import MobileNavigation from './MobileNavigation';
+import LanguageToggle from './LanguageToggle';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import Button from '@/components/ui/Button';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 /**
  * ANVAYA Primary Navigation Header
- * Sticky, responsive navbar integrating brand mark, navigation links, and dynamic visitor/admin session actions.
+ * Sticky, responsive navbar integrating brand mark, navigation links, language/theme toggles, and visitor/admin session actions.
  */
 export default function Navbar() {
   const { user, isAuthenticated, logout, loading } = useAuth();
+  const { t } = useLanguage();
   const isAdmin = user?.role === 'admin';
 
   return (
     <header className="sticky top-0 z-40 bg-heritage-ivory/95 backdrop-blur-md border-b border-heritage-sandstone/25 transition-all">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-3">
         {/* Brand Group */}
         <Link
           href="/"
@@ -38,19 +42,22 @@ export default function Navbar() {
         <DesktopNavigation />
 
         {/* Right Desktop Actions & Mobile Menu Button */}
-        <div className="flex items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {!isAdmin && <LanguageToggle compact className="hidden sm:inline-block" />}
+          <ThemeToggle />
+
           <Button
             href="/explore"
             variant="outline"
             size="sm"
-            className="hidden sm:inline-flex"
+            className="hidden lg:inline-flex"
             leftIcon={Compass}
           >
-            Explore
+            {t('nav.explore', 'Explore')}
           </Button>
 
           {!loading && isAuthenticated && user ? (
-            <div className="hidden sm:flex items-center gap-2.5">
+            <div className="hidden sm:flex items-center gap-2">
               {isAdmin ? (
                 <Button
                   href="/admin"
@@ -59,7 +66,7 @@ export default function Navbar() {
                   leftIcon={ShieldCheck}
                   className="bg-[#1E251E] hover:bg-[#2C382C] text-heritage-gold border border-heritage-gold/30"
                 >
-                  Admin Portal
+                  {t('nav.adminPortal', 'Admin Portal')}
                 </Button>
               ) : (
                 <Button
@@ -68,7 +75,7 @@ export default function Navbar() {
                   size="sm"
                   leftIcon={LayoutDashboard}
                 >
-                  Dashboard
+                  {t('nav.dashboard', 'Dashboard')}
                 </Button>
               )}
               <Button
@@ -79,7 +86,7 @@ export default function Navbar() {
                 className="text-heritage-charcoal-500 hover:text-rose-700"
                 leftIcon={LogOut}
               >
-                Sign Out
+                {t('nav.signOut', 'Sign Out')}
               </Button>
             </div>
           ) : (
@@ -90,7 +97,7 @@ export default function Navbar() {
               className="hidden sm:inline-flex"
               leftIcon={UserCheck}
             >
-              Sign In
+              {t('nav.signIn', 'Sign In')}
             </Button>
           )}
 

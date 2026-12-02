@@ -166,7 +166,8 @@ export default function AdminBookingDetailPage({ params }) {
           <div className="space-y-1 font-sans">
             <p className="font-bold">Pass Voided / Cancelled</p>
             <p>
-              <strong>Cancellation Reason:</strong> {booking.cancellation?.reason || 'Cancelled'}
+              <strong>Cancellation Reason:</strong>{' '}
+              {booking.cancellation?.cancellationReason || booking.cancellation?.reason || 'Cancelled'}
             </p>
             <p className="text-[11px] text-rose-700">
               Refund Status: {booking.cancellation?.refundStatus} • Timestamp:{' '}

@@ -141,8 +141,9 @@ export default function AdminBookingsPage() {
             className="px-3 py-1.5 rounded-xl border border-heritage-sandstone/30 bg-heritage-sandstone-50/50 text-heritage-charcoal text-xs focus:outline-none focus:ring-1 focus:ring-heritage-green"
           >
             <option value="all">All Payment Statuses</option>
-            <option value="paid">Paid Only</option>
+            <option value="paid">Paid / Completed</option>
             <option value="pending">Payment Pending</option>
+            <option value="refunded">Refunded</option>
             <option value="failed">Payment Failed</option>
           </select>
 
@@ -277,6 +278,9 @@ export default function AdminBookingsPage() {
                       >
                         {b.bookingStatus}
                       </Badge>
+                      <span className="text-[10px] font-mono text-heritage-charcoal-400 block">
+                        Pay: {b.paymentStatus}
+                      </span>
                     </td>
 
                     {/* Action */}

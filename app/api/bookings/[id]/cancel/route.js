@@ -75,7 +75,7 @@ export async function POST(request, { params }) {
       );
     }
 
-    const isPaid = booking.paymentStatus === 'paid';
+    const isPaid = booking.paymentStatus === 'paid' || booking.paymentStatus === 'completed';
     const simulatedRefundAmount = isPaid ? booking.totalAmount : 0;
 
     // Execute atomic cancellation and capacity restoration in a single transaction

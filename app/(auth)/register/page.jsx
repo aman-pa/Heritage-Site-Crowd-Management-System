@@ -19,10 +19,12 @@ import {
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { register } = useAuth();
+  const { t } = useLanguage();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -98,10 +100,10 @@ export default function RegisterPage() {
           <UserPlus className="w-6 h-6" />
         </div>
         <h1 className="font-serif text-3xl sm:text-4xl font-bold text-heritage-charcoal tracking-tight">
-          Create Your Account
+          {t('auth.createAccount', 'Create Your Account')}
         </h1>
         <p className="text-sm text-heritage-charcoal-500 mt-2 font-sans">
-          Register to access crowd telemetry and reserve entry slots
+          {t('auth.registerSubtitle', 'Register to access crowd telemetry and reserve entry slots')}
         </p>
       </div>
 

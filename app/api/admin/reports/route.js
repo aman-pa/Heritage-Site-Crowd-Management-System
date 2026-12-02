@@ -32,10 +32,10 @@ export async function GET(request) {
     // 1. Overall Summary
     const [totalBookings, paidBookings, cancelledBookings, revenueAgg] = await Promise.all([
       Booking.countDocuments(matchQuery),
-      Booking.countDocuments({ ...matchQuery, paymentStatus: 'paid' }),
+      Booking.countDocuments({ ...matchQuery, paymentStatus: { $in: ['paid', 'completed'] } }),
       Booking.countDocuments({ ...matchQuery, bookingStatus: 'cancelled' }),
       Booking.aggregate([
-        { $match: { ...matchQuery, paymentStatus: 'paid' } },
+        { $match: { ...matchQuery, paymentStatus: { $in: ['paid', 'completed'] } } },
         { $group: { _id: null, total: { $sum: '$totalAmount' } } },
       ]),
     ]);
@@ -49,12 +49,14 @@ export async function GET(request) {
       { $match: matchQuery },
       {
         $group: {
-          _id: '$siteSlug',
+          _id: '$heritageSite',
           siteName: { $first: '$siteName' },
           bookingsCount: { $sum: 1 },
           visitorsCount: { $sum: '$totalTickets' },
           revenue: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $sum: {
+              $cond: [{ $in: ['$paymentStatus', ['paid', 'completed']] }, '$totalAmount', 0],
+            },
           },
         },
       },
@@ -69,13 +71,15 @@ export async function GET(request) {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
           totalBookings: { $sum: 1 },
           paidBookings: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, 1, 0] },
+            $sum: { $cond: [{ $in: ['$paymentStatus', ['paid', 'completed']] }, 1, 0] },
           },
           cancelledBookings: {
             $sum: { $cond: [{ $eq: ['$bookingStatus', 'cancelled'] }, 1, 0] },
           },
           revenue: {
-            $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] },
+            $sum: {
+              $cond: [{ $in: ['$paymentStatus', ['paid', 'completed']] }, '$totalAmount', 0],
+            },
           },
         },
       },

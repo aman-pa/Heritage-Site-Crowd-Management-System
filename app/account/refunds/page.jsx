@@ -23,10 +23,12 @@ import Button from '@/components/ui/Button';
 import Badge from '@/components/ui/Badge';
 import Skeleton from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function AccountRefundsPage() {
   const router = useRouter();
   const { user, isAuthenticated, loading: authLoading } = useAuth();
+  const { t } = useLanguage();
   const [refunds, setRefunds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -139,7 +141,7 @@ export default function AccountRefundsPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-heritage-charcoal-600 hover:text-heritage-green transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Return to Visitor Dashboard</span>
+            <span>{t('refunds.backToDashboard', 'Return to Visitor Dashboard')}</span>
           </Link>
           <Button
             variant="ghost"
@@ -160,7 +162,7 @@ export default function AccountRefundsPage() {
             </span>
             <div>
               <h1 className="font-serif text-2xl sm:text-3xl font-bold text-heritage-charcoal">
-                My Refund Requests
+                {t('refunds.title', 'My Refund Requests')}
               </h1>
               <p className="text-xs sm:text-sm text-heritage-charcoal-500 font-sans mt-0.5">
                 Track administrative review status, justification records, and Cashfree gateway settlements.

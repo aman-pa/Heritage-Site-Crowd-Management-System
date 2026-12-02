@@ -820,6 +820,13 @@ export async function runConsolidationAudit() {
     recordFail('TEST 20: Recovery/retry after interrupted requests', err);
   }
 
+  // Cleanup temporary test data
+  try {
+    await bookingsCollection.deleteMany({ visitDate: testDate });
+    await slotsCollection.deleteMany({ date: testDate });
+    await usersCollection.deleteMany({ email: { $in: [userAEmail, userBEmail] } });
+  } catch (cleanErr) {}
+
   console.log('\n================================================================');
   console.log(`CONSOLIDATION AUDIT COMPLETE: ${passed} PASSED | ${failed} FAILED`);
   console.log('================================================================\n');

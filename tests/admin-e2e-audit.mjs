@@ -418,8 +418,32 @@ export async function runAdminAudit() {
   // TEST 15: Safe Deletion Guard (Blocks deleting sites with bookings)
   // -------------------------------------------------------------
   console.log('\n--- TEST 15: Deletion Safeguard for Active Monuments ---');
+  let tempSafeguardBookingId = null;
   try {
-    // Attempt deleting Taj Mahal (has active bookings from Phase 5)
+    // Ensure at least one booking exists for taj-mahal even on a fresh/cleaned database
+    const existingTajBooking = await bookingsCollection.findOne({ heritageSite: 'taj-mahal' });
+    if (!existingTajBooking) {
+      const ins = await bookingsCollection.insertOne({
+        bookingReference: `ANV-GUARD-${ts}`,
+        user: new mongoose.Types.ObjectId(visitor.userId),
+        heritageSite: 'taj-mahal',
+        siteName: 'Taj Mahal',
+        siteLocation: 'Agra, Uttar Pradesh',
+        visitDate: '2026-12-31',
+        timeSlot: { startTime: '09:00', endTime: '12:00', slotLabel: 'Guard Slot' },
+        tickets: [{ category: 'indianAdult', categoryName: 'Indian Citizen', quantity: 1, unitPrice: 50, subtotal: 50 }],
+        totalTickets: 1,
+        totalAmount: 50,
+        bookingStatus: 'confirmed',
+        paymentStatus: 'paid',
+        visitorDetails: { primaryName: 'Guard Test', primaryEmail: visitorEmail },
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      tempSafeguardBookingId = ins.insertedId;
+    }
+
+    // Attempt deleting Taj Mahal (has active bookings)
     const res = await fetch(`${BASE_URL}/api/admin/sites/taj-mahal`, {
       method: 'DELETE',
       headers: { Cookie: admin.cookie },
@@ -430,6 +454,10 @@ export async function runAdminAudit() {
     recordPass('TEST 15: Monument with dependent bookings is protected from hard deletion');
   } catch (err) {
     recordFail('TEST 15: Deletion safeguard', err);
+  } finally {
+    if (tempSafeguardBookingId) {
+      await bookingsCollection.deleteOne({ _id: tempSafeguardBookingId });
+    }
   }
 
   // -------------------------------------------------------------
@@ -485,10 +513,13 @@ export async function runAdminAudit() {
     recordFail('TEST 17: Specific tariff scenario', err);
   }
 
-  // Clean up created test site
+  // Clean up created test site & temporary test users
   if (createdSiteId) {
     await sitesCollection.deleteOne({ _id: new mongoose.Types.ObjectId(createdSiteId) });
   }
+  await usersCollection.deleteMany({
+    email: { $in: [adminEmail, visitorEmail, staffEmail] },
+  });
 
   console.log('\n================================================================');
   console.log(`ADMIN AUDIT COMPLETE: ${passed} PASSED | ${failed} FAILED`);

@@ -22,8 +22,10 @@ import CrowdBadge from '@/components/crowd/CrowdBadge';
 import CrowdGauge from '@/components/crowd/CrowdGauge';
 import CrowdStatusCard from '@/components/crowd/CrowdStatusCard';
 import { HERITAGE_SITES } from '@/constants/heritageSites';
+import { useLanguage } from '@/context/LanguageContext';
 
 export default function CrowdStatusPage() {
+  const { t } = useLanguage();
   const [selectedFilter, setSelectedFilter] = useState('all');
   const [sites, setSites] = useState(HERITAGE_SITES);
 
@@ -67,16 +69,19 @@ export default function CrowdStatusPage() {
       <Container size="xl">
         {/* Page Title & Context */}
         <SectionHeading
-          eyebrow="Real-Time Telemetry"
-          title="Monuments Crowd Status & Carrying Capacity"
-          description="Instantaneous visitor density telemetry across active heritage destinations. Use these indicators to plan visits during peaceful, unhurried time slots."
+          eyebrow={t('crowd.eyebrow', 'Real-Time Telemetry')}
+          title={t('crowd.title', 'Monuments Crowd Status & Carrying Capacity')}
+          description={t(
+            'crowd.description',
+            'Instantaneous visitor density telemetry across active heritage destinations. Use these indicators to plan visits during peaceful, unhurried time slots.'
+          )}
         />
 
         {/* Top KPI Metrics Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-10">
           <Card className="p-5">
             <div className="flex items-center justify-between text-xs text-heritage-charcoal-400 mb-1 font-semibold uppercase tracking-wider">
-              <span>Monuments</span>
+              <span>{t('crowd.monuments', 'Monuments')}</span>
               <Activity className="w-4 h-4 text-heritage-green" />
             </div>
             <div className="font-serif text-2xl font-bold text-heritage-charcoal">
@@ -89,7 +94,7 @@ export default function CrowdStatusPage() {
 
           <Card className="p-5">
             <div className="flex items-center justify-between text-xs text-heritage-charcoal-400 mb-1 font-semibold uppercase tracking-wider">
-              <span>Active Visitors</span>
+              <span>{t('crowd.activeVisitors', 'Active Visitors')}</span>
               <Users className="w-4 h-4 text-heritage-sandstone-600" />
             </div>
             <div className="font-serif text-2xl font-bold text-heritage-charcoal">
@@ -102,7 +107,7 @@ export default function CrowdStatusPage() {
 
           <Card className="p-5">
             <div className="flex items-center justify-between text-xs text-heritage-charcoal-400 mb-1 font-semibold uppercase tracking-wider">
-              <span>Total Capacity</span>
+              <span>{t('crowd.totalCapacity', 'Total Capacity')}</span>
               <TrendingUp className="w-4 h-4 text-heritage-gold" />
             </div>
             <div className="font-serif text-2xl font-bold text-heritage-charcoal">
@@ -115,7 +120,7 @@ export default function CrowdStatusPage() {
 
           <Card className="p-5">
             <div className="flex items-center justify-between text-xs text-heritage-charcoal-400 mb-1 font-semibold uppercase tracking-wider">
-              <span>System Density</span>
+              <span>{t('crowd.systemDensity', 'System Density')}</span>
               <CrowdBadge percentage={aggregateOccupancy} size="sm" />
             </div>
             <div className="font-serif text-2xl font-bold text-heritage-charcoal">

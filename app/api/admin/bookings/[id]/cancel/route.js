@@ -52,13 +52,19 @@ export async function POST(request, { params }) {
 
       // 2. Transition status to cancelled
       const priorStatus = booking.bookingStatus;
+      const isPaid = booking.paymentStatus === 'paid' || booking.paymentStatus === 'completed';
       booking.bookingStatus = 'cancelled';
+      if (!isPaid && booking.paymentStatus === 'pending') {
+        booking.paymentStatus = 'failed';
+      }
+      const adminReason = `[ADMIN: ${auth.adminUser.email}] ${reason}`;
       booking.cancellation = {
         cancelledAt: new Date(),
-        reason: `[ADMIN: ${auth.adminUser.email}] ${reason}`,
+        reason: adminReason,
+        cancellationReason: adminReason,
         slotRestored: true,
-        refundStatus: booking.paymentStatus === 'paid' ? 'refund_pending' : 'none',
-        refundAmount: booking.paymentStatus === 'paid' ? booking.totalAmount : 0,
+        refundStatus: isPaid ? 'refund_pending' : 'none',
+        refundAmount: isPaid ? booking.totalAmount : 0,
       };
 
       await booking.save({ session });

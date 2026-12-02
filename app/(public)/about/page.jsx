@@ -15,6 +15,7 @@ import SectionHeading from '@/components/ui/SectionHeading';
 import Button from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import Logo from '@/components/brand/Logo';
+import T from '@/components/ui/T';
 
 export const metadata = {
   title: 'About ANVAYA – Smart Tourism & Heritage Preservation Platform',
@@ -28,20 +29,25 @@ export default function AboutPage() {
       <Container size="xl">
         {/* Page Header */}
         <SectionHeading
-          eyebrow="About ANVAYA"
-          title="Smart Tourism & Heritage Preservation"
-          description="A platform engineered to preserve India's cultural heritage through intelligent visitor flow management and capacity governance."
+          eyebrow={<T k="about.eyebrow" fallback="About ANVAYA" />}
+          title={<T k="about.title" fallback="Smart Tourism & Heritage Preservation" />}
+          description={
+            <T
+              k="about.description"
+              fallback="A platform engineered to preserve India's cultural heritage through intelligent visitor flow management and capacity governance."
+            />
+          }
         />
 
         {/* Narrative Section 1: The Core Vision */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center mb-14">
           <div className="lg:col-span-7 space-y-4">
             <span className="text-xs font-bold uppercase tracking-wider text-heritage-sandstone-700 bg-heritage-sandstone-100 px-2.5 py-1 rounded inline-block">
-              Our Mission
+              <T k="about.missionTag" fallback="Our Mission" />
             </span>
 
             <h2 className="font-serif text-3xl sm:text-4xl font-bold text-heritage-charcoal leading-tight">
-              Balancing Access with Preservation
+              <T k="about.missionTitle" fallback="Balancing Access with Preservation" />
             </h2>
 
             <p className="text-sm sm:text-base text-heritage-charcoal-700 leading-relaxed">

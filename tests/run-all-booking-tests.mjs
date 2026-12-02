@@ -88,8 +88,14 @@ async function main() {
     const destImageAuditModule = await import('./destination-images-audit.mjs');
     await destImageAuditModule.runDestinationImagesAudit();
 
+    await new Promise((r) => setTimeout(r, 1000));
+
+    // Run Suite 15: Full Module, 10-Language & Dark/Light Theme Audit
+    const fullModulesModule = await import('./full-modules-and-ui-audit.mjs');
+    await fullModulesModule.runFullModulesAudit();
+
     console.log('\n================================================================');
-    console.log('ALL ANVAYA CORE, ADMIN, REFUND, CASHFREE & IMAGE AUDIT SUITES PASSED SUCCESSFULLY!');
+    console.log('ALL ANVAYA CORE, ADMIN, REFUND, CASHFREE, IMAGE & MODULE AUDIT SUITES PASSED SUCCESSFULLY!');
     console.log('================================================================\n');
   } catch (err) {
     console.error('Execution error during audit:', err);

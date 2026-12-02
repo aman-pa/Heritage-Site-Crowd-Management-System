@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
+import { useLanguage } from '@/context/LanguageContext';
 
 export const BASE_NAV_LINKS = [
-  { label: 'Home', href: '/' },
-  { label: 'Explore', href: '/explore' },
-  { label: 'Crowd Status', href: '/crowd-status' },
-  { label: 'About', href: '/about' },
+  { label: 'Home', key: 'nav.home', href: '/' },
+  { label: 'Explore', key: 'nav.explore', href: '/explore' },
+  { label: 'Crowd Status', key: 'nav.crowdStatus', href: '/crowd-status' },
+  { label: 'About', key: 'nav.about', href: '/about' },
 ];
 
 /**
@@ -22,6 +23,7 @@ export default function NavigationLinks({
 }) {
   const pathname = usePathname();
   const { user, isAuthenticated } = useAuth();
+  const { t } = useLanguage();
   const isVertical = orientation === 'vertical';
 
   let links = [...BASE_NAV_LINKS];
@@ -29,11 +31,11 @@ export default function NavigationLinks({
   // Dynamic links based on role
   if (isAuthenticated && user) {
     if (user.role === 'admin') {
-      links.push({ label: 'Admin Portal', href: '/admin' });
+      links.push({ label: 'Admin Portal', key: 'nav.adminPortal', href: '/admin' });
     } else {
-      links.push({ label: 'My Bookings', href: '/dashboard' });
-      links.push({ label: 'Refunds', href: '/account/refunds' });
-      links.push({ label: 'My Profile', href: '/profile' });
+      links.push({ label: 'My Bookings', key: 'nav.myBookings', href: '/dashboard' });
+      links.push({ label: 'Refunds', key: 'nav.refunds', href: '/account/refunds' });
+      links.push({ label: 'My Profile', key: 'nav.myProfile', href: '/profile' });
     }
   }
 
@@ -65,7 +67,7 @@ export default function NavigationLinks({
               }`}
               aria-current={isActive ? 'page' : undefined}
             >
-              {link.label}
+              {t(link.key, link.label)}
             </Link>
           </li>
         );

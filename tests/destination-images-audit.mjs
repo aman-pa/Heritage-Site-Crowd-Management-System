@@ -81,16 +81,16 @@ export async function runDestinationImagesAudit() {
 
   // Track created storage files to ensure clean up
   const createdStorageKeys = [];
+  const ts = Date.now();
+  const adminEmail = `img-admin-${ts}@anvaya.gov.in`;
+  const visitorEmail = `img-visitor-${ts}@anvaya.test`;
+  const staffEmail = `img-staff-${ts}@anvaya.gov.in`;
 
   try {
     // -------------------------------------------------------------
     // SETUP: Provision Test Admin and Visitor Sessions
     // -------------------------------------------------------------
     console.log('--- SETUP: Provisioning Test Admin, Visitor & Staff Sessions ---');
-    const ts = Date.now();
-    const adminEmail = `img-admin-${ts}@anvaya.gov.in`;
-    const visitorEmail = `img-visitor-${ts}@anvaya.test`;
-    const staffEmail = `img-staff-${ts}@anvaya.gov.in`;
 
     async function registerUser(name, email, role = 'visitor') {
       const res = await fetch(`${BASE_URL}/api/auth/register`, {
@@ -225,10 +225,10 @@ export async function runDestinationImagesAudit() {
       recordPass('2.2 Executable binary (MZ) disguised as .png rejected by magic byte detection');
     }
 
-    // 2.3 Rejects files exceeding 5MB limit
+    // 2.3 Rejects files exceeding 10MB limit
     {
-      // 5.5 MB dummy buffer
-      const oversized = Buffer.alloc(5.5 * 1024 * 1024);
+      // 10.5 MB dummy buffer
+      const oversized = Buffer.alloc(10.5 * 1024 * 1024);
       oversized[0] = 0xff;
       oversized[1] = 0xd8;
       oversized[2] = 0xff; // fake jpeg header
@@ -245,7 +245,7 @@ export async function runDestinationImagesAudit() {
       assert.strictEqual(res.status, 400, 'Oversized image must return 400');
       const data = await res.json();
       assert.strictEqual(data.code, 'FILE_TOO_LARGE');
-      recordPass('2.3 Oversized image (>5MB) rejected with FILE_TOO_LARGE error');
+      recordPass('2.3 Oversized image (>10MB) rejected with FILE_TOO_LARGE error');
     }
 
     // 2.4 Missing file payload
@@ -659,6 +659,12 @@ export async function runDestinationImagesAudit() {
 
   } catch (err) {
     recordFail('Destination Images Audit encountered an unexpected exception', err);
+  } finally {
+    try {
+      await usersCollection.deleteMany({
+        email: { $in: [adminEmail, visitorEmail, staffEmail] },
+      });
+    } catch {}
   }
 
   console.log('\n================================================================');

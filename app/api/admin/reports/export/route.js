@@ -45,9 +45,11 @@ export async function GET(request) {
     const paymentStatus = searchParams.get('paymentStatus');
 
     const query = {};
-    if (siteSlug && siteSlug !== 'all') query.siteSlug = siteSlug;
+    if (siteSlug && siteSlug !== 'all') query.heritageSite = siteSlug;
     if (bookingStatus && bookingStatus !== 'all') query.bookingStatus = bookingStatus;
-    if (paymentStatus && paymentStatus !== 'all') query.paymentStatus = paymentStatus;
+    if (paymentStatus && paymentStatus !== 'all') {
+      query.paymentStatus = paymentStatus === 'paid' ? { $in: ['paid', 'completed'] } : paymentStatus;
+    }
 
     const bookings = await Booking.find(query).sort({ createdAt: -1 }).limit(5000);
 
@@ -76,7 +78,7 @@ export async function GET(request) {
         [
           escapeCsvCell(b.bookingReference),
           escapeCsvCell(b.siteName),
-          escapeCsvCell(b.siteSlug),
+          escapeCsvCell(b.heritageSite),
           escapeCsvCell(b.visitDate),
           escapeCsvCell(slotTime),
           escapeCsvCell(b.totalTickets),
