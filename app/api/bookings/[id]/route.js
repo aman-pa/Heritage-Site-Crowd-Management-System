@@ -99,6 +99,7 @@ export async function GET(request, { params }) {
             qrCodeDataUrl: activeQrCodeDataUrl,
             cancellation: booking.cancellation,
             refund: booking.refund || null,
+            notifications: booking.notifications || null,
             createdAt: booking.createdAt,
           },
         },

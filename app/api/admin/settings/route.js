@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import connectToDatabase from '@/lib/mongodb';
 import { requireAdmin } from '@/lib/adminAuth';
 import User from '@/models/User';
+import { getEmailServiceStatus } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,6 +48,7 @@ export async function GET(request) {
           createdAt: admin.createdAt,
         },
         systemInfo,
+        emailService: getEmailServiceStatus(),
       },
     });
   } catch (error) {

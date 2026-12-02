@@ -5,6 +5,7 @@ import { connectToDatabase } from '@/lib/mongodb';
 import Refund from '@/models/Refund';
 import Booking from '@/models/Booking';
 import { createCashfreeRefund } from '@/lib/cashfree';
+import { sendRefundProcessedEmail } from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -156,6 +157,14 @@ export async function POST(request, { params }) {
           'cancellation.refundStatus': isInstantSuccess ? 'refund_processed' : 'refund_pending',
         },
       });
+
+      if (isInstantSuccess) {
+        await sendRefundProcessedEmail({
+          bookingId: booking._id.toString(),
+          refundDoc: claim,
+          request,
+        });
+      }
 
       return NextResponse.json(
         {

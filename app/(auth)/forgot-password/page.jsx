@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
   KeyRound,
@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ArrowLeft,
   ArrowRight,
+  Info,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
@@ -18,6 +19,22 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [submittedMessage, setSubmittedMessage] = useState('');
+  const [testingNotice, setTestingNotice] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/forgot-password')
+      .then((res) => res.json())
+      .then((json) => {
+        if (active && json?.success && json?.data?.testingMode) {
+          setTestingNotice(json.data.testingRestrictionNote || '');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -40,6 +57,9 @@ export default function ForgotPasswordPage() {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
+        if (data?.meta?.testingMode && data?.meta?.testingRestrictionNote) {
+          setTestingNotice(data.meta.testingRestrictionNote);
+        }
         setSubmittedMessage(
           data.message ||
             'If an active account exists with that email address, a password reset link has been sent.'
@@ -79,6 +99,20 @@ export default function ForgotPasswordPage() {
           <div className="flex-1 font-sans space-y-1">
             <p className="font-semibold">Check Your Inbox</p>
             <p className="text-xs leading-relaxed">{submittedMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Testing Mode Limitation Notice (without exposing user existence) */}
+      {testingNotice && (
+        <div
+          role="note"
+          className="mb-6 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start gap-2.5"
+        >
+          <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="flex-1 font-sans leading-relaxed">
+            <span className="font-semibold block text-amber-900">Email Testing Mode Notice</span>
+            <span>{testingNotice}</span>
           </div>
         </div>
       )}

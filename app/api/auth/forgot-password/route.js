@@ -4,7 +4,12 @@ import connectToDatabase from '@/lib/mongodb';
 import User from '@/models/User';
 import { forgotPasswordSchema } from '@/lib/validations/auth';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
-import { resolveFrontendBaseUrl, sendTransactionalEmail } from '@/lib/email';
+import {
+  getEmailServiceStatus,
+  parseAndValidateSenderAddress,
+  resolveFrontendBaseUrl,
+  sendTransactionalEmail,
+} from '@/lib/email';
 import { buildPasswordResetEmail } from '@/lib/emailTemplates';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +18,26 @@ const RESET_TOKEN_TTL_MINUTES = 20;
 const PER_ACCOUNT_COOLDOWN_MS = 60 * 1000; // 1 minute cooldown per account
 const GENERIC_RESPONSE_MESSAGE =
   'If an active account exists with that email address, a password reset link has been sent.';
+
+/**
+ * GET /api/auth/forgot-password
+ * Returns safe, non-sensitive email service testing-mode metadata so the UI can clearly inform visitors.
+ */
+export async function GET() {
+  const status = getEmailServiceStatus();
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        testingMode: status.testingMode,
+        senderValid: status.senderValid,
+        hasApiKey: status.hasApiKey,
+        testingRestrictionNote: status.testingRestrictionNote,
+      },
+    },
+    { status: 200 }
+  );
+}
 
 /**
  * POST /api/auth/forgot-password
@@ -53,6 +78,25 @@ export async function POST(request) {
 
     const { email } = validation.data;
 
+    // Validate backend EMAIL_FROM configuration strictly before querying user existence
+    const senderCheck = parseAndValidateSenderAddress(process.env.EMAIL_FROM);
+    if (!senderCheck.valid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: senderCheck.errorCode,
+          message: senderCheck.error,
+        },
+        { status: 500 }
+      );
+    }
+
+    const emailStatus = getEmailServiceStatus();
+    const responseMeta = {
+      testingMode: emailStatus.testingMode,
+      testingRestrictionNote: emailStatus.testingRestrictionNote,
+    };
+
     try {
       await connectToDatabase();
     } catch {
@@ -70,7 +114,7 @@ export async function POST(request) {
     // Anti-enumeration: always return the exact same response when user does not exist or is suspended
     if (!user || user.isActive === false) {
       return NextResponse.json(
-        { success: true, message: GENERIC_RESPONSE_MESSAGE },
+        { success: true, message: GENERIC_RESPONSE_MESSAGE, meta: responseMeta },
         { status: 200 }
       );
     }
@@ -81,7 +125,7 @@ export async function POST(request) {
       Date.now() - new Date(user.passwordResetRequestedAt).getTime() < PER_ACCOUNT_COOLDOWN_MS
     ) {
       return NextResponse.json(
-        { success: true, message: GENERIC_RESPONSE_MESSAGE },
+        { success: true, message: GENERIC_RESPONSE_MESSAGE, meta: responseMeta },
         { status: 200 }
       );
     }
@@ -123,7 +167,7 @@ export async function POST(request) {
     });
 
     return NextResponse.json(
-      { success: true, message: GENERIC_RESPONSE_MESSAGE },
+      { success: true, message: GENERIC_RESPONSE_MESSAGE, meta: responseMeta },
       { status: 200 }
     );
   } catch (error) {

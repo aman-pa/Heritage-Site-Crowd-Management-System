@@ -1,55 +1,59 @@
-# Resend Transactional Email Setup & DNS Domain Verification Guide
+# Resend Transactional Email Setup Guide (Testing Sender Mode)
 
-ANVAYA uses the official [Resend](https://resend.com) Node.js SDK (`lib/email.js`) to send:
+ANVAYA integrates the official [Resend](https://resend.com) Node.js SDK exclusively on the backend (`lib/email.js`) to handle:
 
-1. **Password Reset Emails** (`POST /api/auth/forgot-password`)
-2. **Booking Confirmation Emails with QR Entry Pass** (on verified payment settlement)
-3. **Payment Receipt Emails** (on verified payment settlement)
+1. **Welcome Email** (`POST /api/auth/register`)
+2. **Password Reset Email** (`POST /api/auth/forgot-password`)
+3. **Password Changed Security Notification** (Reset Password & Account Password Change)
+4. **Booking Confirmation Email with Embedded QR Entry Pass** (after backend payment verification)
+5. **Payment Receipt Email** (after backend payment verification)
+6. **Booking Cancellation Email** (visitor or administrator cancellation)
+7. **Refund Processed Notification** (Cashfree gateway settlement / refund webhook confirmation)
 
-Delivery attempts, Resend message IDs, and domain errors are recorded in MongoDB (`EmailLog` collection) and on each confirmed `Booking.notifications` document.
+All delivery attempts, Resend message IDs, and errors are persisted in MongoDB (`EmailLog`) and on `Booking.notifications` without ever interrupting bookings, payments, cancellations, or authentication if an email cannot be delivered.
 
 ---
 
-## 1. Environment Variables
+## 1. Vercel & Local Environment Variables
 
-Configure these environment variables locally in `.env.local` and in **Vercel Project Settings -> Environment Variables**:
+Configure these environment variables locally in `.env.local` (never committed) and in **Vercel Project Settings -> Environment Variables**:
 
 ```env
-RESEND_API_KEY=re_your_resend_api_key
-EMAIL_FROM="ANVAYA <noreply@your-verified-domain.com>"
+RESEND_API_KEY=YOUR_NEW_RESEND_API_KEY
+EMAIL_FROM=ANVAYA <onboarding@resend.dev>
 APP_URL=https://heritage-site-crowd-management-syst.vercel.app
-NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_APP_URL=https://heritage-site-crowd-management-syst.vercel.app
 ```
 
-> **Important:**
-> - Never commit `.env.local` or expose `RESEND_API_KEY` in client components (`NEXT_PUBLIC_*`) or browser responses.
-> - Set `APP_URL` to your deployed production domain (e.g. `https://heritage-site-crowd-management-syst.vercel.app`). In production, ANVAYA rejects `localhost` URLs when constructing password-reset and ticket pass links.
-> - Use plain RFC-5322 format for `EMAIL_FROM` (e.g. `"ANVAYA <noreply@your-domain.com>"`), not Markdown links.
+> **Security Notes:**
+> - Never expose `RESEND_API_KEY` in client components, browser API responses, logs, or Git commits.
+> - Use `ANVAYA <onboarding@resend.dev>` for development and Vercel testing without buying a custom domain or setting DNS / SPF / DKIM / MX records.
+> - Ensure `EMAIL_FROM` is valid RFC-5322 format. If `EMAIL_FROM` is missing or malformed, `lib/email.js` rejects delivery cleanly with `INVALID_EMAIL_FROM` instead of pretending mail succeeded.
 
 ---
 
-## 2. Why Custom Domain Verification Is Required (Important for `.vercel.app` Hosts)
+## 2. How Resend Testing Mode Works (`onboarding@resend.dev`)
 
-Resend does **not** allow arbitrary sending from domains you do not control—including `*.vercel.app` subdomains—unless DNS ownership records are verified:
+When `EMAIL_FROM` uses `@resend.dev`, ANVAYA automatically operates in **Resend Testing Mode**:
 
-- Until your sending domain is verified in Resend, sending to arbitrary visitor emails from `@heritage-site-crowd-management-syst.vercel.app` will fail Resend's domain ownership check (`403 validation_error`), and the failure will be logged in `EmailLog` without blocking bookings or leaking errors to attackers.
-- For **initial sandbox testing without a custom domain**, Resend lets you set `EMAIL_FROM="ANVAYA <onboarding@resend.dev>"`, which delivers strictly to the **Resend account owner's own verified email address**.
-- For **production delivery to any user**, purchase/attach a domain you own (for example `anvaya-heritage.in` or `mail.yourdomain.com`) and verify it in Resend.
+- **No custom domain, DNS, SPF, DKIM, or MX setup is required.**
+- **Recipient restriction enforced by Resend**: Resend only delivers messages from `onboarding@resend.dev` to:
+  1. **Your verified Resend account email address**, or
+  2. Official Resend test addresses (`delivered@resend.dev`, `bounced@resend.dev`, `complained@resend.dev`).
+- Delivery attempts to other external user emails (e.g., arbitrary Gmail/Yahoo users) are **never silently rewritten** to your test email and **never reported as sent**:
+  - Resend rejects unauthorized external recipients (`403 validation_error`), or optional `RESEND_VERIFIED_EMAIL` pre-filtering blocks them locally.
+  - ANVAYA records the actual attempt in `EmailLog` as `failed` (`TESTING_MODE_RECIPIENT_RESTRICTED`) with an explicit explanation and communicates testing-mode status clearly in the Admin Portal.
+- Synthetic automated test domains (`.test`, `.local`, `@example.com`) are marked `skipped` (`TEST_DOMAIN_SKIPPED`) so automated test suites do not flood Resend.
 
 ---
 
-## 3. Resend Domain Verification & DNS Records
+## 3. Inspecting Status & Retrying Failed Emails (Admin Portal)
 
-1. Log in to the [Resend Dashboard -> Domains](https://resend.com/domains) and click **Add Domain**.
-2. Enter your custom sending domain or subdomain (recommended: `mail.yourdomain.com` to isolate reputation).
-3. Add every DNS record shown by Resend in your DNS provider (Cloudflare, Route 53, GoDaddy, Namecheap, etc.):
+Administrators can view all email logs, testing-mode restrictions, and per-booking notification statuses under:
 
-| Record Type | Host / Name | Purpose | Typical Value (Copy Exact Values from Resend UI) |
-| --- | --- | --- | --- |
-| `TXT` | `resend._domainkey` (or `resend._domainkey.mail`) | **DKIM** cryptographic signing | `p=MIGfMA0GCSqGSIb3...` (unique public key from Resend) |
-| `TXT` | `send` (or `send.mail`) | **SPF** bounce/return-path authorization | `v=spf1 include:amazonses.com ~all` |
-| `MX` | `send` (or `send.mail`) | **SPF / Return-Path** mail exchanger (Priority `10`) | `feedback-smtp.<region>.amazonses.com` |
-| `TXT` *(Recommended)* | `_dmarc` | **DMARC** spoofing policy | `v=DMARC1; p=quarantine; adkim=r; aspf=r;` |
-
-4. Wait for DNS propagation and click **Verify DNS Records** in Resend until status changes to **Verified**.
-5. Update `EMAIL_FROM` in Vercel Environment Variables to match that verified domain (for example: `"ANVAYA <noreply@mail.yourdomain.com>"`) and redeploy.
+- **Admin Portal -> Email Notifications (`/admin/notifications`)**:
+  - View current sender, API key configuration status (masked), and active testing-mode status.
+  - Send a manual live test email to verify Resend connectivity.
+  - Filter `EmailLog` history (`SENT`, `FAILED`, `PENDING`, `SKIPPED`) and safely retry failed emails.
+- **Admin Portal -> Bookings -> Booking Dossier (`/admin/bookings/[id]`)**:
+  - Inspect confirmation, receipt, cancellation, and refund notification statuses for a reservation and trigger safe individual retries.

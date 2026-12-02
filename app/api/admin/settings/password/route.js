@@ -4,6 +4,8 @@ import connectToDatabase from '@/lib/mongodb';
 import { requireAdmin } from '@/lib/adminAuth';
 import User from '@/models/User';
 import { adminChangePasswordSchema } from '@/lib/validations/admin';
+import { resolveFrontendBaseUrl, sendTransactionalEmail } from '@/lib/email';
+import { buildPasswordChangedEmail } from '@/lib/emailTemplates';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +59,28 @@ export async function POST(request) {
     const salt = await bcrypt.genSalt(12);
     admin.password = await bcrypt.hash(newPassword, salt);
     await admin.save();
+
+    try {
+      const baseUrl = resolveFrontendBaseUrl(request);
+      const changedMail = buildPasswordChangedEmail({
+        name: admin.name,
+        email: admin.email,
+        changedAt: new Date(),
+        method: 'Administrator Security Settings',
+        baseUrl,
+      });
+      await sendTransactionalEmail({
+        type: 'password_changed',
+        to: admin.email,
+        subject: changedMail.subject,
+        html: changedMail.html,
+        text: changedMail.text,
+        userId: admin._id.toString(),
+        metadata: { method: 'Administrator Security Settings' },
+      });
+    } catch (mailErr) {
+      console.warn('Password changed email warning (admin):', mailErr.message);
+    }
 
     return NextResponse.json({
       success: true,

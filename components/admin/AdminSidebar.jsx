@@ -18,6 +18,7 @@ import {
   ExternalLink,
   LogOut,
   RotateCcw,
+  Mail,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import Logo from '@/components/brand/Logo';
@@ -39,6 +40,7 @@ export const ADMIN_NAV_SECTIONS = [
     items: [
       { href: '/admin/users', label: 'Registered Visitors', icon: Users, exact: true },
       { href: '/admin/users?role=staff', label: 'Staff Accounts', icon: UserCheck, roleQuery: 'staff' },
+      { href: '/admin/notifications', label: 'Email Notifications', icon: Mail },
       { href: '/admin/reports', label: 'Financial Reports', icon: BarChart3 },
       { href: '/admin/settings', label: 'Audit Logs & Settings', icon: Settings },
     ],

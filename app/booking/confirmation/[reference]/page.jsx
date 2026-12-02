@@ -12,6 +12,8 @@ import {
   Download,
   LayoutDashboard,
   Compass,
+  Mail,
+  Info,
 } from 'lucide-react';
 import Container from '@/components/ui/Container';
 import Button from '@/components/ui/Button';
@@ -292,6 +294,30 @@ export default function BookingConfirmationPage({ params }) {
               <strong className="text-heritage-green font-bold text-sm">₹{booking.totalAmount}</strong>
             </div>
           </div>
+
+          {/* Non-blocking Email Delivery Notice */}
+          {booking.notifications?.confirmationEmailStatus === 'sent' && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-left text-xs text-emerald-900 flex items-start gap-2.5">
+              <Mail className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                Booking confirmation and payment receipt emails have been sent to your registered email address.
+              </span>
+            </div>
+          )}
+
+          {booking.notifications?.confirmationEmailStatus === 'failed' && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-left text-xs text-amber-950 flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold">
+                  Your booking is 100% confirmed; confirmation email could not be delivered
+                </p>
+                <p className="text-[11px] leading-relaxed text-amber-900">
+                  Your entry reservation and QR pass are active and ready below even though automated email delivery was restricted ({booking.notifications?.confirmationEmailError || 'email testing mode active'}). Please download or open your QR pass directly from this page.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Action CTAs */}
           <div className="space-y-3 pt-2">

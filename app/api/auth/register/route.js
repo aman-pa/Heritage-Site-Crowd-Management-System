@@ -4,6 +4,8 @@ import connectToDatabase from '@/lib/mongodb';
 import User from '@/models/User';
 import { registerSchema } from '@/lib/validations/auth';
 import { signJwt, setAuthCookie } from '@/lib/auth';
+import { resolveFrontendBaseUrl, sendTransactionalEmail } from '@/lib/email';
+import { buildWelcomeEmail } from '@/lib/emailTemplates';
 
 /**
  * POST /api/auth/register
@@ -82,12 +84,39 @@ export async function POST(request) {
       role: safeUser.role,
     });
 
-    // 7. Issue HTTP-Only Cookie in Response
+    // 7. Trigger non-blocking Welcome Email (testing-mode & audit-domain aware)
+    let emailNotification = null;
+    try {
+      const baseUrl = resolveFrontendBaseUrl(request);
+      const welcomeMail = buildWelcomeEmail({
+        name: safeUser.name,
+        email: safeUser.email,
+        role: safeUser.role,
+        baseUrl,
+      });
+      const mailRes = await sendTransactionalEmail({
+        type: 'welcome',
+        to: safeUser.email,
+        subject: welcomeMail.subject,
+        html: welcomeMail.html,
+        text: welcomeMail.text,
+        userId: safeUser.id,
+        metadata: { source: 'visitor_registration' },
+      });
+      emailNotification = {
+        status: mailRes.status,
+        testingMode: mailRes.testingMode,
+      };
+    } catch (mailErr) {
+      console.warn('Welcome email dispatch warning:', mailErr.message);
+    }
+
+    // 8. Issue HTTP-Only Cookie in Response
     const response = NextResponse.json(
       {
         success: true,
         message: 'Account registered successfully.',
-        data: { user: safeUser },
+        data: { user: safeUser, emailNotification },
       },
       { status: 201 }
     );

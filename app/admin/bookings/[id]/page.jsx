@@ -15,6 +15,7 @@ import {
   QrCode,
   XCircle,
   RotateCcw,
+  Mail,
 } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -33,6 +34,35 @@ export default function AdminBookingDetailPage({ params }) {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState('');
+
+  // Email Retry State
+  const [retryingEmailType, setRetryingEmailType] = useState(null);
+  const [emailActionFeedback, setEmailActionFeedback] = useState(null);
+
+  const handleRetryBookingEmail = async (emailType) => {
+    try {
+      setRetryingEmailType(emailType);
+      setEmailActionFeedback(null);
+      const res = await fetch('/api/admin/emails/retry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ bookingId, type: emailType }),
+      });
+      const json = await res.json();
+      setEmailActionFeedback({
+        type: res.ok && json.success ? 'success' : 'error',
+        text: json.message || 'Notification retry completed.',
+      });
+      fetchBooking();
+    } catch {
+      setEmailActionFeedback({
+        type: 'error',
+        text: 'Network error while retrying email notification.',
+      });
+    } finally {
+      setRetryingEmailType(null);
+    }
+  };
 
   const fetchBooking = async () => {
     try {
@@ -361,6 +391,103 @@ export default function AdminBookingDetailPage({ params }) {
                 Idempotency: {booking.idempotencyKey}
               </p>
             )}
+          </div>
+
+          {/* Email Notification Status & Safe Retry */}
+          <div className="bg-white p-6 rounded-3xl border border-heritage-sandstone/30 shadow-heritage-sm space-y-4 text-xs font-sans">
+            <div className="flex items-center justify-between border-b border-heritage-sandstone/20 pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-heritage-green" />
+                <h3 className="font-serif text-sm font-bold text-heritage-charcoal">
+                  Email Notifications
+                </h3>
+              </div>
+              <Link
+                href="/admin/notifications"
+                className="text-[11px] font-semibold text-heritage-green hover:underline"
+              >
+                All Logs
+              </Link>
+            </div>
+
+            {emailActionFeedback && (
+              <div
+                className={`p-2.5 rounded-xl text-[11px] ${
+                  emailActionFeedback.type === 'success'
+                    ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                    : 'bg-rose-50 border border-rose-200 text-rose-800'
+                }`}
+              >
+                {emailActionFeedback.text}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {[
+                { key: 'confirmationEmail', type: 'booking_confirmation', label: 'Booking Confirmation' },
+                { key: 'receiptEmail', type: 'payment_receipt', label: 'Payment Receipt' },
+                { key: 'cancellationEmail', type: 'booking_cancellation', label: 'Cancellation Notice' },
+                { key: 'refundEmail', type: 'refund_processed', label: 'Refund Settlement' },
+              ].map((item) => {
+                const status = booking.notifications?.[`${item.key}Status`] || 'pending';
+                const errText = booking.notifications?.[`${item.key}Error`];
+                const resendId = booking.notifications?.[`${item.key}Id`];
+                const canRetry =
+                  status === 'failed' ||
+                  (status === 'pending' &&
+                    ((item.type === 'booking_confirmation' || item.type === 'payment_receipt')
+                      ? booking.bookingStatus === 'confirmed'
+                      : item.type === 'booking_cancellation'
+                      ? isCancelled
+                      : booking.paymentStatus === 'refunded' || booking.refund?.status === 'REFUNDED'));
+
+                return (
+                  <div
+                    key={item.key}
+                    className="p-3 rounded-2xl bg-heritage-sandstone-50/70 border border-heritage-sandstone/20 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-heritage-charcoal">{item.label}</span>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={
+                            status === 'sent'
+                              ? 'success'
+                              : status === 'failed'
+                              ? 'danger'
+                              : status === 'skipped'
+                              ? 'neutral'
+                              : 'warning'
+                          }
+                        >
+                          {status.toUpperCase()}
+                        </Badge>
+                        {canRetry && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            disabled={retryingEmailType === item.type}
+                            onClick={() => handleRetryBookingEmail(item.type)}
+                            leftIcon={RotateCcw}
+                          >
+                            {retryingEmailType === item.type ? 'Sending...' : 'Retry'}
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {resendId && (
+                      <p className="font-mono text-[10px] text-emerald-700 truncate">
+                        Resend ID: {resendId}
+                      </p>
+                    )}
+                    {errText && (
+                      <p className="text-[11px] text-rose-700 leading-snug">{errText}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

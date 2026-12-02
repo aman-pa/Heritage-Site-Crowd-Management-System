@@ -13,7 +13,9 @@ import {
   Lock,
   User,
   Info,
+  Mail,
 } from 'lucide-react';
+import Link from 'next/link';
 import Button from '@/components/ui/Button';
 import Skeleton from '@/components/ui/Skeleton';
 
@@ -91,7 +93,7 @@ export default function AdminSettingsPage() {
     );
   }
 
-  const { profile, systemInfo } = data || {};
+  const { profile, systemInfo, emailService } = data || {};
 
   return (
     <div className="space-y-8 max-w-4xl">
@@ -291,6 +293,60 @@ export default function AdminSettingsPage() {
           </div>
         </div>
       </div>
+
+      {/* Email Service Configuration & Testing Mode Status */}
+      {emailService && (
+        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-heritage-sandstone/30 shadow-heritage-sm space-y-4">
+          <div className="flex items-center justify-between gap-3 pb-4 border-b border-heritage-sandstone/20">
+            <div className="flex items-center gap-2.5">
+              <Mail className="w-4 h-4 text-heritage-green" />
+              <h2 className="font-serif text-base font-bold text-heritage-charcoal">
+                Transactional Email Service (Resend)
+              </h2>
+            </div>
+            <Link
+              href="/admin/notifications"
+              className="text-xs font-semibold text-heritage-green hover:underline"
+            >
+              Open Notification Logs &amp; Test Tool
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-sans">
+            <div className="p-3.5 rounded-2xl bg-heritage-sandstone-50 border border-heritage-sandstone/20 space-y-1">
+              <span className="text-[10px] text-heritage-charcoal-400 font-mono uppercase block">
+                SDK Credentials
+              </span>
+              <p className={`font-bold ${emailService.hasApiKey ? 'text-emerald-700' : 'text-rose-700'}`}>
+                {emailService.hasApiKey ? 'Configured (Backend Only)' : 'Not Configured'}
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-heritage-sandstone-50 border border-heritage-sandstone/20 space-y-1">
+              <span className="text-[10px] text-heritage-charcoal-400 font-mono uppercase block">
+                Sender Address
+              </span>
+              <p className="font-mono font-bold text-heritage-charcoal truncate">
+                {emailService.sender || 'Missing / Invalid'}
+              </p>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-heritage-sandstone-50 border border-heritage-sandstone/20 space-y-1">
+              <span className="text-[10px] text-heritage-charcoal-400 font-mono uppercase block">
+                Delivery Mode
+              </span>
+              <p className={`font-bold ${emailService.testingMode ? 'text-amber-700' : 'text-emerald-700'}`}>
+                {emailService.testingMode ? 'Testing Mode (onboarding@resend.dev)' : 'Custom Domain'}
+              </p>
+            </div>
+          </div>
+
+          {emailService.testingRestrictionNote && (
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2.5">
+              <Info className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{emailService.testingRestrictionNote}</span>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

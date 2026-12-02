@@ -241,6 +241,22 @@ const BookingSchema = new mongoose.Schema(
       receiptEmailSentAt: { type: Date, default: null },
       receiptEmailId: { type: String, default: null },
       receiptEmailError: { type: String, default: null },
+      cancellationEmailStatus: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'failed', 'skipped'],
+        default: 'pending',
+      },
+      cancellationEmailSentAt: { type: Date, default: null },
+      cancellationEmailId: { type: String, default: null },
+      cancellationEmailError: { type: String, default: null },
+      refundEmailStatus: {
+        type: String,
+        enum: ['pending', 'sending', 'sent', 'failed', 'skipped'],
+        default: 'pending',
+      },
+      refundEmailSentAt: { type: Date, default: null },
+      refundEmailId: { type: String, default: null },
+      refundEmailError: { type: String, default: null },
     },
   },
   {

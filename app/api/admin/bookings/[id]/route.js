@@ -69,6 +69,8 @@ export async function GET(request, { params }) {
           visitorDetails: booking.visitorDetails,
           qrCodeDataUrl,
           cancellation: booking.cancellation,
+          refund: booking.refund || null,
+          notifications: booking.notifications || null,
           idempotencyKey: booking.idempotencyKey,
           createdAt: booking.createdAt,
           updatedAt: booking.updatedAt,

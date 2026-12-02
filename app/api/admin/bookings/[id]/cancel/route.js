@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/adminAuth';
 import { withDatabaseTransaction } from '@/lib/mongodb';
 import Booking from '@/models/Booking';
 import { releaseSlotCapacity } from '@/lib/slots';
+import { sendBookingCancellationEmail } from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,12 +76,17 @@ export async function POST(request, { params }) {
       }
 
       return {
+        bookingId: booking._id.toString(),
         bookingReference: booking.bookingReference,
         priorStatus,
         refundStatus: booking.cancellation.refundStatus,
         refundAmount: booking.cancellation.refundAmount,
       };
     });
+
+    if (result?.bookingId) {
+      await sendBookingCancellationEmail(result.bookingId, request);
+    }
 
     return NextResponse.json({
       success: true,

@@ -4,6 +4,8 @@ import { requireVisitor } from '@/lib/rbac';
 import connectToDatabase from '@/lib/mongodb';
 import User from '@/models/User';
 import { changePasswordSchema } from '@/lib/validations/auth';
+import { resolveFrontendBaseUrl, sendTransactionalEmail } from '@/lib/email';
+import { buildPasswordChangedEmail } from '@/lib/emailTemplates';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,6 +63,28 @@ export async function POST(request) {
 
     user.password = hashedPassword;
     await user.save();
+
+    try {
+      const baseUrl = resolveFrontendBaseUrl(request);
+      const changedMail = buildPasswordChangedEmail({
+        name: user.name,
+        email: user.email,
+        changedAt: new Date(),
+        method: 'Account Security Settings',
+        baseUrl,
+      });
+      await sendTransactionalEmail({
+        type: 'password_changed',
+        to: user.email,
+        subject: changedMail.subject,
+        html: changedMail.html,
+        text: changedMail.text,
+        userId: user._id.toString(),
+        metadata: { method: 'Account Security Settings' },
+      });
+    } catch (mailErr) {
+      console.warn('Password changed email warning (visitor):', mailErr.message);
+    }
 
     return NextResponse.json(
       {

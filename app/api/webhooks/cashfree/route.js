@@ -23,7 +23,10 @@ import {
   isPaymentSuccessful
 } from '@/lib/cashfree';
 import { ensureBookingQRCode } from '@/lib/tickets';
-import { sendPostPaymentBookingEmails } from '@/lib/bookingEmails';
+import {
+  sendPostPaymentBookingEmails,
+  sendRefundProcessedEmail,
+} from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,6 +152,11 @@ export async function POST(request) {
                 processedAt: new Date(),
               };
               await booking.save();
+              await sendRefundProcessedEmail({
+                bookingId: booking._id.toString(),
+                refundDoc,
+                request,
+              });
             }
             console.log(`✅ Webhook confirmed refund for ${refundDoc.refundId}`);
           } else if (refundStatus === 'FAILED') {

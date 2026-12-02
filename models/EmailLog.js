@@ -4,7 +4,16 @@ const EmailLogSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ['password_reset', 'booking_confirmation', 'payment_receipt'],
+      enum: [
+        'welcome',
+        'password_reset',
+        'password_changed',
+        'booking_confirmation',
+        'payment_receipt',
+        'booking_cancellation',
+        'refund_processed',
+        'test_email',
+      ],
       required: true,
       index: true,
     },
@@ -42,6 +51,14 @@ const EmailLogSchema = new mongoose.Schema(
     },
     errorMessage: {
       type: String,
+      default: null,
+    },
+    retryCount: {
+      type: Number,
+      default: 0,
+    },
+    lastRetryAt: {
+      type: Date,
       default: null,
     },
     user: {

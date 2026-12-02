@@ -6,6 +6,8 @@ import User from '@/models/User';
 import { resetPasswordSchema } from '@/lib/validations/auth';
 import { clearAuthCookie } from '@/lib/auth';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { resolveFrontendBaseUrl, sendTransactionalEmail } from '@/lib/email';
+import { buildPasswordChangedEmail } from '@/lib/emailTemplates';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,6 +129,29 @@ export async function POST(request) {
         },
         { status: 400 }
       );
+    }
+
+    // Trigger non-blocking Password Changed security notification
+    try {
+      const baseUrl = resolveFrontendBaseUrl(request);
+      const changedMail = buildPasswordChangedEmail({
+        name: updatedUser.name,
+        email: updatedUser.email,
+        changedAt: new Date(),
+        method: 'Password Reset Link',
+        baseUrl,
+      });
+      await sendTransactionalEmail({
+        type: 'password_changed',
+        to: updatedUser.email,
+        subject: changedMail.subject,
+        html: changedMail.html,
+        text: changedMail.text,
+        userId: updatedUser._id.toString(),
+        metadata: { method: 'Password Reset Link' },
+      });
+    } catch (mailErr) {
+      console.warn('Password changed email warning (reset-password):', mailErr.message);
     }
 
     const response = NextResponse.json(

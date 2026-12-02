@@ -226,7 +226,7 @@ export async function runFullModulesAudit() {
         assert.strictEqual(res.status, 200, `Visitor page ${route} returned 200`);
       }
 
-      const adminPages = ['/admin', '/admin/sites', '/admin/bookings', '/admin/refunds', '/admin/slots', '/admin/crowd', '/admin/users', '/admin/users?role=staff', '/admin/reports', '/admin/settings'];
+      const adminPages = ['/admin', '/admin/sites', '/admin/bookings', '/admin/refunds', '/admin/slots', '/admin/crowd', '/admin/users', '/admin/users?role=staff', '/admin/notifications', '/admin/reports', '/admin/settings'];
       for (const route of adminPages) {
         const res = await fetch(`${BASE_URL}${route}`, { headers: { Cookie: admin.cookie } });
         assert.strictEqual(res.status, 200, `Admin page ${route} returned 200`);
@@ -454,7 +454,28 @@ export async function runFullModulesAudit() {
       const ttlMs = new Date(userWithReset.passwordResetExpiresAt).getTime() - Date.now();
       assert.ok(ttlMs > 14 * 60 * 1000 && ttlMs <= 21 * 60 * 1000, 'Reset token expiration within 15-30 min window');
 
-      // Bind a known raw token (stored hashed) to exercise full reset + single-use + password login
+      // Verify expired token rejection
+      const expiredRawToken = crypto.randomBytes(32).toString('hex');
+      const expiredTokenHash = crypto.createHash('sha256').update(expiredRawToken).digest('hex');
+      await usersCollection.updateOne(
+        { email: visitorEmail },
+        {
+          $set: {
+            passwordResetTokenHash: expiredTokenHash,
+            passwordResetExpiresAt: new Date(Date.now() - 5 * 60 * 1000),
+          },
+        }
+      );
+      const expiredCheckRes = await fetch(`${BASE_URL}/api/auth/reset-password?token=${expiredRawToken}`);
+      assert.strictEqual(expiredCheckRes.status, 400, 'Expired reset token rejected on GET');
+      const expiredPostRes = await fetch(`${BASE_URL}/api/auth/reset-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: expiredRawToken, newPassword: 'NewPass2026!', confirmPassword: 'NewPass2026!' }),
+      });
+      assert.strictEqual(expiredPostRes.status, 400, 'Expired reset token rejected on POST');
+
+      // Verify GET token validation endpoint for fresh token
       const rawResetToken = crypto.randomBytes(32).toString('hex');
       const rawTokenHash = crypto.createHash('sha256').update(rawResetToken).digest('hex');
       await usersCollection.updateOne(
@@ -467,7 +488,6 @@ export async function runFullModulesAudit() {
         }
       );
 
-      // Verify GET token validation endpoint
       const checkValidRes = await fetch(`${BASE_URL}/api/auth/reset-password?token=${rawResetToken}`);
       assert.strictEqual(checkValidRes.status, 200);
       const checkValidJson = await checkValidRes.json();
@@ -512,20 +532,67 @@ export async function runFullModulesAudit() {
       });
       assert.strictEqual(newLoginRes.status, 200, 'New password succeeds on login');
 
-      // Check EmailLog records were tracked cleanly for reset, confirmation & receipt
+      // Check EmailLog records were tracked cleanly for welcome, reset, password change, confirmation, receipt & cancellation
       const emailLogsCol = db.collection('emaillogs');
       const emailLogs = await emailLogsCol.find({ recipient: visitorEmail }).toArray();
       const loggedTypes = new Set(emailLogs.map((l) => l.type));
+      assert.ok(loggedTypes.has('welcome'), 'EmailLog records welcome email');
       assert.ok(loggedTypes.has('password_reset'), 'EmailLog records password_reset delivery status');
+      assert.ok(loggedTypes.has('password_changed'), 'EmailLog records password_changed notification');
       assert.ok(loggedTypes.has('booking_confirmation'), 'EmailLog records booking_confirmation delivery status');
       assert.ok(loggedTypes.has('payment_receipt'), 'EmailLog records payment_receipt delivery status');
+      assert.ok(loggedTypes.has('booking_cancellation'), 'EmailLog records booking_cancellation notification');
 
-      recordPass('MOD 7: Forgot/Reset password workflow, single-use token, anti-enumeration, and EmailLog tracking verified');
+      // Verify Admin Email Notification Portal API RBAC, Test Endpoint (delivered@resend.dev), & Retry Safety
+      const unauthAdminEmailRes = await fetch(`${BASE_URL}/api/admin/emails`);
+      assert.strictEqual(unauthAdminEmailRes.status, 401);
+      const visitorAdminEmailRes = await fetch(`${BASE_URL}/api/admin/emails`, {
+        headers: { Cookie: visitor.cookie },
+      });
+      assert.strictEqual(visitorAdminEmailRes.status, 403);
+
+      const adminEmailListRes = await fetch(`${BASE_URL}/api/admin/emails`, {
+        headers: { Cookie: admin.cookie },
+      });
+      assert.strictEqual(adminEmailListRes.status, 200);
+      const adminEmailJson = await adminEmailListRes.json();
+      assert.strictEqual(adminEmailJson.data.serviceStatus.testingMode, true);
+
+      const testEmailSendRes = await fetch(`${BASE_URL}/api/admin/emails/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+        body: JSON.stringify({ recipient: 'delivered@resend.dev' }),
+      });
+      assert.strictEqual(testEmailSendRes.status, 200, 'Admin test email succeeds for delivered@resend.dev');
+      const testEmailSendJson = await testEmailSendRes.json();
+      assert.strictEqual(testEmailSendJson.data.status, 'SENT');
+      assert.ok(testEmailSendJson.data.emailId, 'Resend returned real message ID');
+
+      // Verify password_reset logs cannot be replayed by Admin retry
+      const pwResetLog = emailLogs.find((l) => l.type === 'password_reset');
+      const blockedRetryRes = await fetch(`${BASE_URL}/api/admin/emails/retry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+        body: JSON.stringify({ logId: pwResetLog._id.toString() }),
+      });
+      assert.strictEqual(blockedRetryRes.status, 400, 'Admin retry strictly refuses password_reset token replay');
+
+      // Verify already SENT logs cannot be duplicated by retry
+      if (testEmailSendJson.data.logId) {
+        const dupRetryRes = await fetch(`${BASE_URL}/api/admin/emails/retry`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({ logId: testEmailSendJson.data.logId }),
+        });
+        assert.strictEqual(dupRetryRes.status, 409, 'Admin retry refuses duplicating SENT logs');
+      }
+
+      recordPass('MOD 7: Welcome, Forgot/Reset/Changed password, Cancellation emails, Admin Email Portal & Resend verified');
     } catch (err) {
       recordFail('MOD 7: Resend email & Forgot/Reset password flow', err);
     }
   } finally {
-    // Clean up all temporary module test fixtures
+    // Clean up all temporary module & audit test fixtures cleanly
     try {
       if (createdBookingId) {
         await bookingsCollection.deleteOne({ _id: new mongoose.Types.ObjectId(createdBookingId) });
@@ -535,7 +602,10 @@ export async function runFullModulesAudit() {
         await sitesCollection.deleteOne({ _id: new mongoose.Types.ObjectId(createdSiteId) });
       }
       await db.collection('emaillogs').deleteMany({
-        recipient: { $in: [visitorEmail, adminEmail, staffEmail] },
+        $or: [
+          { recipient: { $in: [visitorEmail, adminEmail, staffEmail, 'delivered@resend.dev'] } },
+          { recipient: /\.(test|local)$/i },
+        ],
       });
       await usersCollection.deleteMany({
         email: { $in: [visitorEmail, adminEmail, staffEmail] },

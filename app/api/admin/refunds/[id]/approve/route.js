@@ -5,6 +5,7 @@ import { connectToDatabase, withDatabaseTransaction } from '@/lib/mongodb';
 import Refund from '@/models/Refund';
 import Booking from '@/models/Booking';
 import { releaseSlotCapacity } from '@/lib/slots';
+import { sendBookingCancellationEmail } from '@/lib/bookingEmails';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +102,10 @@ export async function POST(request, { params }) {
 
       return refund;
     });
+
+    if (updated?.booking) {
+      await sendBookingCancellationEmail(updated.booking.toString(), request);
+    }
 
     return NextResponse.json(
       {
