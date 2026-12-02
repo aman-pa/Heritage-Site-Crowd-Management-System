@@ -19,6 +19,7 @@ export async function GET() {
     {
       success: true,
       data: {
+        provider: status.provider,
         testingMode: status.testingMode,
         senderValid: status.senderValid,
         hasApiKey: status.hasApiKey,
