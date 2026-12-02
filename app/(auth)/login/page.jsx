@@ -11,7 +11,7 @@ import { useAuth } from '@/hooks/useAuth';
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams.get('redirect') || '/dashboard';
+  const explicitRedirect = searchParams.get('redirect');
 
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -33,7 +33,8 @@ function LoginForm() {
     try {
       const res = await login(email.trim(), password);
       if (res.success) {
-        router.push(redirectTarget);
+        const defaultTarget = res.user?.role === 'admin' ? '/admin' : '/dashboard';
+        router.push(explicitRedirect || defaultTarget);
         router.refresh();
       } else {
         setErrorMessage(res.message || 'Invalid email or password.');

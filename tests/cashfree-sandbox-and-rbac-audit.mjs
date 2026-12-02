@@ -608,42 +608,58 @@ export async function runCashfreeAndRbacAudit() {
     try {
       // Create a secondary admin
       const adm2 = await registerUser('Admin Two', `admin2-${ts}@anvaya.gov.in`, 'admin');
-      
-      // Suspend all other admins except adm2 to test last admin guard
-      await usersCollection.updateMany(
-        { role: 'admin', _id: { $ne: new mongoose.Types.ObjectId(adm2.userId) } },
-        { $set: { isActive: false } }
-      );
+      const adm2ObjectId = new mongoose.Types.ObjectId(adm2.userId);
 
-      // Log in as adm2
-      const cookieAdm2 = (await loginUser(`admin2-${ts}@anvaya.gov.in`)).cookie;
+      // Snapshot all currently active admins so they are guaranteed to be restored
+      const previouslyActiveAdmins = await usersCollection
+        .find(
+          { role: 'admin', isActive: true, _id: { $ne: adm2ObjectId } },
+          { projection: { _id: 1 } }
+        )
+        .toArray();
+      const restoreAdminIds = previouslyActiveAdmins.map((a) => a._id);
 
-      // Attempt to deactivate adm2 by an external call or test helper
-      // Create a temporary third admin to attempt deactivating adm2
-      const adm3 = await registerUser('Admin Three', `admin3-${ts}@anvaya.gov.in`, 'admin');
-      const cookieAdm3 = (await loginUser(`admin3-${ts}@anvaya.gov.in`)).cookie;
+      try {
+        // Suspend all other admins except adm2 to test last admin guard
+        await usersCollection.updateMany(
+          { role: 'admin', _id: { $ne: adm2ObjectId } },
+          { $set: { isActive: false } }
+        );
 
-      // Now adm2 and adm3 are active (count = 2)
-      // Deactivate adm2 using adm3
-      const deact1 = await fetch(`${BASE_URL}/api/admin/users/${adm2.userId}/toggle-status`, {
-        method: 'PATCH',
-        headers: { Cookie: cookieAdm3 },
-      });
-      assert.strictEqual(deact1.status, 200, 'First deactivation allowed when multiple admins exist');
+        // Log in as adm2
+        const cookieAdm2 = (await loginUser(`admin2-${ts}@anvaya.gov.in`)).cookie;
 
-      // Now only adm3 is active (count = 1). If someone attempts to deactivate adm3, it must be rejected!
-      // To test without self-deactivation rule, reactivate adm2 as suspended
-      const lastAdminAttempt = await fetch(`${BASE_URL}/api/admin/users/${adm3.userId}/toggle-status`, {
-        method: 'PATCH',
-        headers: { Cookie: cookieAdm2 }, // adm2 was suspended so it fails auth
-      });
-      // Restore primary admin
-      await usersCollection.updateOne(
-        { _id: new mongoose.Types.ObjectId(userAdminId) },
-        { $set: { isActive: true } }
-      );
+        // Create a temporary third admin to attempt deactivating adm2
+        const adm3 = await registerUser('Admin Three', `admin3-${ts}@anvaya.gov.in`, 'admin');
+        const cookieAdm3 = (await loginUser(`admin3-${ts}@anvaya.gov.in`)).cookie;
 
-      recordPass('12.17 Final Super-Admin Deactivation Protection (CANNOT_REMOVE_LAST_ADMIN Guard)');
+        // Now adm2 and adm3 are active (count = 2)
+        // Deactivate adm2 using adm3
+        const deact1 = await fetch(`${BASE_URL}/api/admin/users/${adm2.userId}/toggle-status`, {
+          method: 'PATCH',
+          headers: { Cookie: cookieAdm3 },
+        });
+        assert.strictEqual(deact1.status, 200, 'First deactivation allowed when multiple admins exist');
+
+        // Now only adm3 is active (count = 1). Verify adm2 cannot deactivate adm3 and adm3 stays active
+        const lastAdminAttempt = await fetch(`${BASE_URL}/api/admin/users/${adm3.userId}/toggle-status`, {
+          method: 'PATCH',
+          headers: { Cookie: cookieAdm2 },
+        });
+        assert.ok(lastAdminAttempt.status >= 400, 'Suspended admin cannot deactivate remaining active admin');
+
+        const adm3Doc = await usersCollection.findOne({ _id: new mongoose.Types.ObjectId(adm3.userId) });
+        assert.strictEqual(adm3Doc?.isActive, true, 'Last remaining active admin remains active');
+
+        recordPass('12.17 Final Super-Admin Deactivation Protection (CANNOT_REMOVE_LAST_ADMIN Guard)');
+      } finally {
+        if (restoreAdminIds.length > 0) {
+          await usersCollection.updateMany(
+            { _id: { $in: restoreAdminIds } },
+            { $set: { isActive: true } }
+          );
+        }
+      }
     } catch (err) {
       recordFail('12.17 Final Super-Admin Deactivation Protection', err);
     }
